@@ -13,6 +13,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "OrbisNfs.h"
+#include "OrbisSmb.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -46,7 +47,21 @@ struct NfsDir
 	void* listing;
 	std::string path;
 	struct dirent entry;
+	bool smb; // a folder on an SMB share (OrbisSmb.h), listed the same way
 };
+
+void* OpenListing(bool smb, const char* path)
+{
+	return smb ? OrbisSmb::OpenDir(path) : OrbisNfs::OpenDir(path);
+}
+
+void CloseListing(const NfsDir* d)
+{
+	if (d->smb)
+		OrbisSmb::CloseDir(d->listing);
+	else
+		OrbisNfs::CloseDir(d->listing);
+}
 
 std::mutex s_mutex;
 std::vector<NfsDir*> s_open; // the DIRs made here; any other DIR is the platform's
@@ -64,12 +79,13 @@ NfsDir* Ours(DIR* dir)
 extern "C" {
 DIR* NFS_DIR_ENTRY(opendir)(const char* path)
 {
-	if (!OrbisNfs::IsPath(path))
+	const bool smb = OrbisSmb::IsPath(path);
+	if (!smb && !OrbisNfs::IsPath(path))
 		return NFS_DIR_NEXT(opendir)(path);
-	void* listing = OrbisNfs::OpenDir(path); // errno set when the folder can't be listed
+	void* listing = OpenListing(smb, path); // errno set when the folder can't be listed
 	if (!listing)
 		return nullptr;
-	NfsDir* d = new NfsDir{listing, path, {}};
+	NfsDir* d = new NfsDir{listing, path, {}, smb};
 	std::lock_guard<std::mutex> lock(s_mutex);
 	s_open.push_back(d);
 	return reinterpret_cast<DIR*>(d);
@@ -80,7 +96,10 @@ struct dirent* NFS_DIR_ENTRY(readdir)(DIR* dir)
 	NfsDir* d = Ours(dir);
 	if (!d)
 		return NFS_DIR_NEXT(readdir)(dir);
-	return d->listing && OrbisNfs::ReadDir(d->listing, &d->entry) ? &d->entry : nullptr;
+	if (!d->listing)
+		return nullptr;
+	const bool got = d->smb ? OrbisSmb::ReadDir(d->listing, &d->entry) : OrbisNfs::ReadDir(d->listing, &d->entry);
+	return got ? &d->entry : nullptr;
 }
 
 int NFS_DIR_ENTRY(closedir)(DIR* dir)
@@ -93,7 +112,7 @@ int NFS_DIR_ENTRY(closedir)(DIR* dir)
 		s_open.erase(std::find(s_open.begin(), s_open.end(), d));
 	}
 	if (d->listing)
-		OrbisNfs::CloseDir(d->listing);
+		CloseListing(d);
 	delete d;
 	return 0;
 }
@@ -105,8 +124,8 @@ void NFS_DIR_ENTRY(rewinddir)(DIR* dir)
 	if (!d)
 		return NFS_DIR_NEXT(rewinddir)(dir);
 	if (d->listing)
-		OrbisNfs::CloseDir(d->listing);
-	d->listing = OrbisNfs::OpenDir(d->path.c_str());
+		CloseListing(d);
+	d->listing = OpenListing(d->smb, d->path.c_str());
 }
 
 // A share's folder has no descriptor (OrbisNfs.cpp's open() refuses O_DIRECTORY the same way).
