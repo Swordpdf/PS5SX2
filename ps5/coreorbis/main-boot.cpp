@@ -118,6 +118,11 @@ extern std::atomic<int> g_orbis_state_request; // eerec-282 (StubHost.cpp)
 static std::string s_bench_state, s_bench_tag;
 static int s_bench_seconds = 0;
 static bool s_bench_session = false; // "session=1": after the first run the game stays and takes more runs from logs/bench-cmd.txt
+// 2026-11-25 (AI-assisted; owner: "we do them properly this time"): a game started INTO a savestate lost Tekken Tag's stage (black
+// behind the fighters, also after the session's reloads), while the same state loaded in a game started as usual (the in-game menu)
+// shows it. "boot=plain": the game starts as usual; the session's runs then load slot 1 the way the menu does (the first run, the
+// game's own start, is not a measurement).
+static bool s_bench_boot_plain = false;
 static void orbis_bench_read()
 {
   const std::string path = OrbisLogPath("bench.txt");
@@ -138,6 +143,8 @@ static void orbis_bench_read()
       s_bench_tag = l.substr(4);
     else if (l == "session=1")
       s_bench_session = true;
+    else if (l == "boot=plain")
+      s_bench_boot_plain = true;
   }
   fclose(f);
   unlink(path.c_str());
@@ -147,8 +154,9 @@ static void orbis_bench_read()
     printf("[bench] %s: not there (errno %d): the game starts without it\n", s_bench_state.c_str(), errno);
     s_bench_state.clear();
   }
-  printf("[bench] run '%s': state %s, %d s, then back to the shelf\n", s_bench_tag.c_str(),
-    s_bench_state.empty() ? "(none)" : s_bench_state.c_str(), s_bench_seconds);
+  printf("[bench] run '%s': state %s%s, %d s, then back to the shelf\n", s_bench_tag.c_str(),
+    s_bench_state.empty() ? "(none)" : s_bench_state.c_str(),
+    s_bench_boot_plain ? " (boot=plain: the game starts as usual, the session's runs load it)" : "", s_bench_seconds);
   fflush(stdout);
 }
 static void orbis_bench_start()
@@ -6046,7 +6054,7 @@ int main()
   if (!s_game_path.empty())
   {
     orbis_bench_read();
-    if (!s_bench_state.empty())
+    if (!s_bench_state.empty() && !s_bench_boot_plain) // boot=plain: started as usual, the runs load the state
       params.save_state = s_bench_state;
   }
 
