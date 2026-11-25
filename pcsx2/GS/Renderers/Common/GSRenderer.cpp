@@ -660,6 +660,7 @@ static void OrbisMeasureLoad()
 }
 
 void OrbisPrintTCStats(); // vk-285-125 (GSTextureCache.cpp)
+void OrbisPrintClearStats(); // 2026-11-25 (GSRendererHW.cpp)
 // The [load] line of the second OrbisMeasureLoad last measured, and the [rec]/[mcd] lines after it.
 static void OrbisPrintLoad()
 {
@@ -675,6 +676,7 @@ static void OrbisPrintLoad()
 	OrbisPrintCpu(); // eerec-285
 	printf("\n");
 	OrbisPrintTCStats(); // vk-285-125: the texture cache's churn (HW renderer only; GSTextureCache.cpp)
+	OrbisPrintClearStats(); // 2026-11-25: ClearGSLocalMemory's cost this second (GSRendererHW.cpp)
 	if (m.nsw != 0)
 	{
 		// vk-285-119: why the GS thread waited for the raster workers (count and ms this second, GSRendererSW::Sync):

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "GS/Renderers/HW/GSRendererHW.h"
+#include "GS/Renderers/HW/GSClearRect.h" // PS5 port (2026-11-25): ClearGSLocalMemory block by block
+#include "common/HostSys.h" // GetCPUTicks for the [gsclear] line
 #include "GS/Renderers/HW/GSTextureReplacements.h"
 #include "GS/GSGL.h"
 #include "GS/GSPerfMon.h"
@@ -10573,8 +10575,33 @@ bool GSRendererHW::TryGSMemClear(bool no_rt, bool preserve_rt, bool invalidate_r
 	return ((invalidate_rt || no_rt) && (invalidate_z || no_ds));
 }
 
+// PS5 port (2026-11-25, AI-assisted): ClearGSLocalMemory this second, for the [gsclear] line (GS thread only; GSRenderer.cpp's
+// OrbisPrintLoad prints it once a second when there were clears): calls, the time they took, and the pixels outside the
+// page-aligned fast path. Flag gsclear_pixels clears those pixel by pixel as before, to compare on one build (read once a second).
+bool OrbisFlag(const char* name) __attribute__((weak));
+static u64 s_orbis_clear_calls = 0, s_orbis_clear_ticks = 0, s_orbis_clear_px_rest = 0;
+static bool s_orbis_clear_pixels = false;
+void OrbisPrintClearStats()
+{
+	static u64 s_prev_calls = 0, s_prev_ticks = 0, s_prev_rest = 0;
+	if (OrbisFlag)
+		s_orbis_clear_pixels = OrbisFlag("gsclear_pixels");
+	const u64 calls = s_orbis_clear_calls - s_prev_calls;
+	if (calls != 0)
+	{
+		const double ms = static_cast<double>(s_orbis_clear_ticks - s_prev_ticks) * 1000.0 / static_cast<double>(GetTickFrequency());
+		OrbisDeferredPrintf("[gsclear] per s: calls=%llu ms=%.2f rest px=%llu (%s)\n", static_cast<unsigned long long>(calls), ms,
+			static_cast<unsigned long long>(s_orbis_clear_px_rest - s_prev_rest),
+			s_orbis_clear_pixels ? "pixel by pixel: flag gsclear_pixels" : "whole blocks");
+	}
+	s_prev_calls = s_orbis_clear_calls;
+	s_prev_ticks = s_orbis_clear_ticks;
+	s_prev_rest = s_orbis_clear_px_rest;
+}
+
 void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r, u32 vert_color)
 {
+	const u64 orbis_t0 = GetCPUTicks(); // [gsclear]
 	GL_INS("HW: ClearGSLocalMemory(): %08X %d,%d => %d,%d @ BP %x BW %u %s", vert_color, r.x, r.y, r.z, r.w, off.bp(),
 		off.bw(), GSUtil::GetPSMName(off.psm()));
 
@@ -10675,33 +10702,25 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r, 
 		}
 	}
 
+	// PS5 port (2026-11-25, AI-assisted): the rest goes block by block, every block it covers completely at once
+	// (GSClearRect.h); it went pixel by pixel, which was 47% of Guitar Hero III's GS thread in the 2.60 field samples.
+	const GSVector2i& bs = GSLocalMemory::m_psm[psm].bs;
+	const bool by_blocks = !s_orbis_clear_pixels;
+	if (left < right && top < bottom)
+		s_orbis_clear_px_rest += static_cast<u64>(right - left) * static_cast<u64>(bottom - top);
 	if (format == GSLocalMemory::PSM_FMT_32)
 	{
-		const u32 mask = drawing_mask;
-		const u32 vcolor = vert_color & ~mask;
 		// Based on WritePixel32
-		u32* vm = m_mem.vm32();
-		for (int y = top; y < bottom; y++)
-		{
-			GSOffset::PAHelper pa = off.assertSizesMatch(GSLocalMemory::swizzle32).paMulti(0, y);
-
-			for (int x = left; x < right; x++)
-				vm[pa.value(x)] = vcolor | (vm[pa.value(x)] & mask);
-		}
+		const u32 mask = drawing_mask;
+		GSClearRect::Clear<u32>(m_mem.vm32(), off.assertSizesMatch(GSLocalMemory::swizzle32), bs, left, top, right, bottom,
+			vert_color & ~mask, mask, by_blocks);
 	}
 	else if (format == GSLocalMemory::PSM_FMT_24)
 	{
 		// Based on WritePixel24
-		u32* vm = m_mem.vm32();
 		const u32 mask = drawing_mask | 0xff000000u;
-		const u32 write_color = (vert_color & 0xffffffu) & ~mask;
-		for (int y = top; y < bottom; y++)
-		{
-			GSOffset::PAHelper pa = off.assertSizesMatch(GSLocalMemory::swizzle32).paMulti(0, y);
-
-			for (int x = left; x < right; x++)
-				vm[pa.value(x)] = (vm[pa.value(x)] & mask) | write_color;
-		}
+		GSClearRect::Clear<u32>(m_mem.vm32(), off.assertSizesMatch(GSLocalMemory::swizzle32), bs, left, top, right, bottom,
+			(vert_color & 0xffffffu) & ~mask, mask, by_blocks);
 	}
 	else if (format == GSLocalMemory::PSM_FMT_16)
 	{
@@ -10710,15 +10729,11 @@ void GSRendererHW::ClearGSLocalMemory(const GSOffset& off, const GSVector4i& r, 
 		const u16 converted_color = (((vert_color >> 16) & 0x8000) | ((vert_color >> 9) & 0x7C00) | ((vert_color >> 6) & 0x7E0) | ((vert_color >> 3) & 0x1F)) & ~converted_mask;
 
 		// Based on WritePixel16
-		u16* vm = m_mem.vm16();
-		for (int y = top; y < bottom; y++)
-		{
-			GSOffset::PAHelper pa = off.assertSizesMatch(GSLocalMemory::swizzle16).paMulti(0, y);
-
-			for (int x = left; x < right; x++)
-				vm[pa.value(x)] = converted_color | (vm[pa.value(x)] & converted_mask);
-		}
+		GSClearRect::Clear<u16>(m_mem.vm16(), off.assertSizesMatch(GSLocalMemory::swizzle16), bs, left, top, right, bottom,
+			converted_color, converted_mask, by_blocks);
 	}
+	s_orbis_clear_calls++;
+	s_orbis_clear_ticks += GetCPUTicks() - orbis_t0;
 }
 
 bool GSRendererHW::OI_BlitFMV(GSTextureCache::Target* _rt, GSTextureCache::Source* tex, const GSVector4i& r_draw)
