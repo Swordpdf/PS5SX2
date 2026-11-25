@@ -103,7 +103,7 @@ sh "$NATIVE/tooling/prospero-clang18" -c "$here/radv-bindings.S" -o "$OUT/build/
 echo "[link-radv] main-boot ($TAG, test build $TEST_BUILD), crt and binding objects OK"
 
 # 2. The port's objects (Makefile.vk's list, in its order), without the ones RADV's link replaces (above).
-make -C "$here" -f Makefile.vk -s objects.txt PCSX2="$PCSX2" RYML="$RYML" PS5_PAYLOAD_SDK="$SDK"
+make -C "$here" -f Makefile.vk -s objects.txt PCSX2="$PCSX2" RYML="$RYML" PS5_PAYLOAD_SDK="$SDK" PLAYTUNED="${PLAYTUNED:-}"
 OBJS="$OUT/build/obj/app_crt.o $OUT/build/obj/app_cpp_runtime.o $OUT/build/obj/main-boot.o $OUT/build/obj/radv-bindings.o"
 left_out=()
 while IFS= read -r o; do
@@ -192,6 +192,18 @@ ORDER_FILE=${ORBIS_ORDER:-$here/orbis-hot.order}
 if [[ $ORDER_FILE != none && -f $ORDER_FILE ]]; then
   ORDER_ARGS=(--symbol-ordering-file="$ORDER_FILE" --no-warn-symbol-ordering)
 fi
+# 2026-11-24 (AI-assisted): a PlayTuned recording build (PLAYTUNED=record, Makefile.vk) links LLVM's profile runtime, built for the
+# console by ps5/playtuned/build_profile_rt.sh (PLAYTUNED_RT: its folder): the instrumented objects ask for
+# libclang_rt.profile-x86_64_nosubmission.a by name. The stand-ins (what the runtime needs and the console has not) come last, each
+# in a member of its own, so the console's own wins.
+PLAYTUNED_LINK=()
+if [[ ${PLAYTUNED:-} == record ]]; then
+  PLAYTUNED_RT=${PLAYTUNED_RT:-$HOME/playtuned/rt}
+  [[ -f $PLAYTUNED_RT/libclang_rt.profile-x86_64_nosubmission.a && -f $PLAYTUNED_RT/libplaytuned_ps5_standins.a ]] ||
+    { echo "[link-radv] error: no profile runtime in $PLAYTUNED_RT (ps5/playtuned/build_profile_rt.sh)" >&2; exit 1; }
+  PLAYTUNED_LINK=(-L "$PLAYTUNED_RT" "$PLAYTUNED_RT/libclang_rt.profile-x86_64_nosubmission.a" "$PLAYTUNED_RT/libplaytuned_ps5_standins.a")
+  echo "[link-radv] PlayTuned recording build: LLVM's profile runtime from $PLAYTUNED_RT"
+fi
 pie_link() {
   # shellcheck disable=SC2086
   "$LLD" -m elf_x86_64 -pie -z max-page-size=0x4000 -mllvm -emulated-tls "${NFS_WRAP[@]}" \
@@ -205,7 +217,7 @@ pie_link() {
     --as-needed $STUBS \
     -L "$SDK"/target/lib \
     "$SDK"/target/lib/libc++.a "$SDK"/target/lib/libc++abi.a \
-    "$SDK"/target/lib/libunwind.a "$SDK"/target/lib/libc.a "$RADV_PLATFORM" "$RADV_BUILTINS" -lpthread
+    "$SDK"/target/lib/libunwind.a "$SDK"/target/lib/libc.a "$RADV_PLATFORM" "$RADV_BUILTINS" -lpthread "${PLAYTUNED_LINK[@]}"
 }
 pie_link
 echo "[link-radv] pie link OK"

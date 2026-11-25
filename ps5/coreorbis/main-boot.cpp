@@ -90,6 +90,7 @@ extern volatile unsigned long long g_orbis_map_addr;
 #include "orbis-shims/OrbisDiscTileStart.h" // fix180: a disc tile press: the dump by serial, else the disc, never the question
 #include "orbis-shims/OrbisDiscExec.h"    // 2.11 (dumpxmb): when the disc helper's exec signal is honoured; how old a disc-launch.txt may be
 #include "orbis-shims/OrbisVideoOutMode.h" // 2.11: the app's own 120 Hz output for frame generation (flag fg120)
+#include "orbis-shims/OrbisPlayTuned.h"    // 2026-11-24: a PlayTuned recording build's counts (empty calls in other builds)
 #include "SIO/Pad/PadGuitar.h"
 #include "OrbisNfs.h"                     // vk-285-135: games on NFS shares
 #include <mutex>
@@ -194,6 +195,7 @@ static void orbis_bench_start()
       }
       printf("[bench] run '%s': done\n", tag.c_str());
       fflush(stdout);
+      OrbisPlayTunedWrite("bench run end"); // 2026-11-24: a PlayTuned recording build's counts (OrbisPlayTuned.h)
     };
     one_run(s_bench_tag, s_bench_seconds);
     // 2026-11-24: session mode. Two kernel panics came at a shelf process's exec into the next run, so a batch now runs in one game:
@@ -2539,6 +2541,7 @@ void OrbisBackToMenuCpu()
   // 192: the console's keyboard and mouse closed first (see orbis_leave_kbm_closed)
   if (OrbisKbdMouseStop(1000) != 0)
     printf("[boot] exit %d: the keyboard and mouse were open: closed before the exit\n", status);
+  OrbisPlayTunedWrite("exit"); // 2026-11-24: a PlayTuned recording build's counts (OrbisPlayTuned.h)
   orbis_output_default();
   orbis_log_drain();
   fflush(stdout);
@@ -2950,6 +2953,7 @@ static bool orbis_leave_process(bool relay, const OrbisLeaveFlags& fl)
   printf("[menu] leaving by %s (payload %d, disc tile %d, its eboot found %d, flags menuexec %d menuclose %d menufast %d menurelaunch %d, main app exec by default %d)\n",
     kHow[static_cast<int>(how)], relay, is_tile, tile_found, fl.menuexec, fl.menuclose, fl.menufast, fl.menurelaunch, orbis_leave::kMainAppExecByDefault);
   orbis_leave_note(kHow[static_cast<int>(how)]);
+  OrbisPlayTunedWrite("leaving"); // 2026-11-24: a PlayTuned recording build's counts before the exec (OrbisPlayTuned.h)
   const long long t_output = orbis_steady_us();
   // fix181 (bisect of the exec regression, owner: "introduced in like 2.00"; 2.00 added this call before the exec): flag menu_keepoutput skips it (the next
   // start puts a 120 Hz output back itself, OrbisVideoOutBootCheck)
@@ -4522,6 +4526,7 @@ int main()
 #endif
   orbis_boot_phase(vzu_bench ? "vzeroupper benchmark and event log done" : "event log done");
   orbis_eventf("app start: %s (pid %d)", orbis_build_label().c_str(), (int)getpid());
+  OrbisPlayTunedStart(); // 2026-11-24: a PlayTuned recording build names this run's counts file (OrbisPlayTuned.h)
   {
     // vk-285-51: the crash printer (orbis-shims/ProsperoCrash.cpp) from the start, so the shelf and
     // the settings page's thread are covered too; it was installed only just before PCSX2 started.
@@ -6483,6 +6488,10 @@ int main()
       // vk-285-105: the flags folder and the polled settings files, read here for the emulation threads
       // (OrbisFlag and OrbisCachedRead answer from this snapshot; OrbisPaths.h).
       OrbisFlagsRefresh();
+      // 2026-11-24: a profiling build's counts so far, once a minute, on a thread of its own (a write of some MB to /data would
+      // hold this pass, which the GS thread's watchdog times; OrbisPlayTuned.h). Nothing in other builds.
+      if (OrbisPlayTunedRecording() && i % 60 == 59)
+        std::thread([] { OrbisPlayTunedWrite("every minute"); }).detach();
       g_orbis_ticker_step.store(2, std::memory_order_relaxed);
       const TickClock::time_point t_drain = TickClock::now();
       // vk-285-104: the GS thread's deferred lines (OrbisDeferredLog.h) out first, from this thread.

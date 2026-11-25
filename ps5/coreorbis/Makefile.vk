@@ -350,7 +350,7 @@ SHIM_SRCS := ./orbis-shims/ProsperoInput.cpp ./orbis-shims/ProsperoCDVD.cpp \
   ./orbis-shims/orbis_gs_shaders.cpp ./orbis-shims/orbis_gamedb.cpp \
   ./orbis-shims/ps5_framegen.cpp ./orbis-shims/OrbisVideoOutMode.cpp \
   ./orbis-shims/OrbisNfs.cpp ./orbis-shims/OrbisDiscDrive.cpp ./orbis-shims/OrbisIOCtlSrc.cpp ./orbis-shims/OrbisHelperAutoload.cpp \
-  ./orbis-shims/OrbisInstallerStart.cpp ./orbis-shims/OrbisLatProbe.cpp ./orbis-shims/OrbisInGameUi.cpp
+  ./orbis-shims/OrbisInstallerStart.cpp ./orbis-shims/OrbisLatProbe.cpp ./orbis-shims/OrbisInGameUi.cpp ./orbis-shims/OrbisPlayTuned.cpp
 # 2026-11-14 (AI-assisted): Lossless Scaling frame generation (PS5SX2/FrameGenMethod), ported from the Eden emulator; the shaders are
 # read from the player's own Lossless.dll at run time (orbis-shims/lsfg/lsfg_backend.h). PC test: tests/lsfg/test-lsfg.sh.
 SHIM_SRCS += $(sort $(wildcard ./orbis-shims/lsfg/*.cpp))
@@ -452,7 +452,29 @@ ifneq ($(HELPER_REV_SRC),$(HELPER_REV_APP))
 $(error the app's helper revision "$(HELPER_REV_APP)" (orbis-shims/OrbisHelperAutoload.h kShippedRev) is not ../dischelper/disctile.c's PAYLOAD_REV "$(HELPER_REV_SRC)")
 endif
 
+# 2026-11-24 (AI-assisted; named by the owner): PlayTuned builds (../playtuned/README.md, orbis-shims/OrbisPlayTuned.h): the
+# compiler optimises the code with counts from real play. PLAYTUNED=record counts what the code does on the console (LLVM's
+# profile runtime from ../playtuned/build_profile_rt.sh, linked by link-radv.sh); PLAYTUNED=use compiles with the counts
+# (PLAYTUNED_COUNTS; by default ../playtuned/ps5sx2.profdata.xz, unpacked into the objects' folder). Each has its own
+# objects. main-boot.cpp is compiled by link-radv.sh with another clang and is in neither.
+PLAYTUNED ?=
+PLAYTUNED_PACKED ?= ../playtuned/ps5sx2.profdata.xz
+ifeq ($(PLAYTUNED),record)
+OBJDIR := obj-vk-playtuned-record
+PLAYTUNED_FLAGS := -fprofile-instr-generate -DPS5SX2_PLAYTUNED_RECORD=1
+else ifeq ($(PLAYTUNED),use)
+OBJDIR := obj-vk-playtuned
+PLAYTUNED_COUNTS ?= $(CURDIR)/$(OBJDIR)/ps5sx2.profdata
+PLAYTUNED_FLAGS := -fprofile-instr-use=$(PLAYTUNED_COUNTS) -Wno-profile-instr-out-of-date -Wno-profile-instr-unprofiled \
+  -Wno-profile-instr-missing
+else ifeq ($(PLAYTUNED),)
 OBJDIR := obj-vk
+PLAYTUNED_FLAGS :=
+else
+$(error PLAYTUNED is "record", "use" or empty, not "$(PLAYTUNED)")
+endif
+CXXFLAGS += $(PLAYTUNED_FLAGS)
+CFLAGS += $(PLAYTUNED_FLAGS)
 OBJS := $(patsubst $(PCSX2)/%.cpp,$(OBJDIR)/%.o,$(filter %.cpp,$(SRCS))) \
   $(patsubst $(PCSX2)/%.cc,$(OBJDIR)/%.o,$(filter %.cc,$(SRCS))) \
   $(patsubst $(RYML)/%.cpp,$(OBJDIR)/ryml/%.o,$(RYML_SRCS)) \
@@ -461,6 +483,14 @@ OBJS := $(patsubst $(PCSX2)/%.cpp,$(OBJDIR)/%.o,$(filter %.cpp,$(SRCS))) \
   $(patsubst ./%.S,$(OBJDIR)/shim/%.o,$(SHIM_ASM)) \
   $(patsubst $(FE_DIR)/%.cpp,$(OBJDIR)/frontend/%.o,$(FE_SRCS)) \
   $(patsubst $(FE_DIR)/%.c,$(OBJDIR)/frontend/%.o,$(FE_CSRCS))
+ifeq ($(PLAYTUNED),use)
+# The counts, unpacked next to the objects. Every object depends on them: make can't see a flag's file, and new counts must
+# compile everything again.
+$(CURDIR)/$(OBJDIR)/ps5sx2.profdata: $(PLAYTUNED_PACKED)
+	@mkdir -p $(dir $@)
+	xz -dc $< > $@.tmp && mv $@.tmp $@
+$(OBJS): $(PLAYTUNED_COUNTS)
+endif
 
 # vk-285-108: the CHD code's flags (see CHD_CSRCS): single-threaded LZMA, zstd's C Huffman decoder (its
 # amd64 .S isn't vendored) without the legacy formats or the trace hooks.
