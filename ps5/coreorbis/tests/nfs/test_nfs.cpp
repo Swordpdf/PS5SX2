@@ -1,6 +1,6 @@
 // PS5 port, PC test (vk-285-135, AI-assisted): games on NFS shares (orbis-shims/OrbisNfs.cpp) against two go-nfs servers:
 // one that mounts what it's asked, one that refuses every path but /export (a FreeBSD server without -alldirs). Linked
-// with OrbisNfs.wrap's --wrap list (and opendir/readdir/closedir) as the console's eboot is, so the C library's calls
+// with OrbisNfs.wrap's --wrap list (and the directory family, OrbisNfsDir.cpp) as the console's eboot is, so the C library's calls
 // below go through OrbisNfs as PS5SX2's do: the addresses, the mount (a shorter path when refused), /nfs's own folders,
 // listings, stat from what a listing said, FILE and descriptor reads compared with the files themselves (window edges,
 // big reads, the end of a file, threads), the frontend's game scan and serials, writes refused, a server that isn't
@@ -217,6 +217,45 @@ int main(int argc, char** argv)
 	const std::string ps2 = "/nfs/127.0.0.1/PS2";
 	Check(Joined(List(ps2)) == "More/, Test Game (USA).iso, readme.txt", "a share's folder: " + Joined(List(ps2)));
 	Check(Joined(List("/nfs/127.0.0.2/export/PS2")) == "Strict Game (USA).iso", "the strict share's folder");
+
+	// ---- 2.62: the directory family as the RADV eboot has it (OrbisNfsDir.cpp in front of the system's; 2.60 and 2.61
+	// listed nothing on a share) ----
+	{
+		auto names = [](DIR* d) {
+			std::vector<std::string> v;
+			while (const dirent* e = readdir(d))
+				if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0)
+					v.push_back(e->d_name);
+			std::sort(v.begin(), v.end());
+			return Joined(v);
+		};
+		DIR* share = opendir(ps2.c_str());
+		DIR* local = opendir(root.c_str());
+		const std::string first = share ? names(share) : "", lfirst = local ? names(local) : "";
+		if (share)
+			rewinddir(share);
+		if (local)
+			rewinddir(local);
+		const std::string again = share ? names(share) : "", lagain = local ? names(local) : "";
+		Check(share && first == "More, Test Game (USA).iso, readme.txt" && again == first, "rewinddir on a share's folder lists it again: " + again);
+		Check(local && lfirst == "PS2" && lagain == lfirst, "a folder that isn't a share lists and rewinds as the system's: " + lagain);
+		errno = 0;
+		Check(share && dirfd(share) == -1 && errno == ENOTSUP, "dirfd on a share's folder: none (ENOTSUP)");
+		Check(local && dirfd(local) >= 0, "dirfd on another folder: the system's descriptor");
+		Check((!share || closedir(share) == 0) && (!local || closedir(local) == 0) && share && local, "closedir on both");
+		std::vector<DIR*> many;
+		for (int i = 0; i < 8; i++)
+			many.push_back(opendir(i % 2 ? root.c_str() : ps2.c_str()));
+		bool each = true;
+		for (int i = 0; i < 8; i++)
+			each = each && many[i] && names(many[i]) == (i % 2 ? lfirst : first);
+		for (DIR* d : many)
+			if (d)
+				closedir(d);
+		Check(each, "eight open at once, shares and not, each lists its own");
+		errno = 0;
+		Check(opendir((ps2 + "/Missing").c_str()) == nullptr && errno != 0, "a share's folder that isn't there: null and errno");
+	}
 	{
 		const auto before = OrbisNfs::GetStats();
 		struct stat st;

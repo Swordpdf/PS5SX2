@@ -13,7 +13,8 @@
 //
 // The console's kernel has no NFS client, so the app is its own (libnfs, ps5/third_party/libnfs): link-vk.sh passes the
 // C library's file calls through this file (ld.lld --wrap: fopen, fread, fseeko, ..., open, read, pread, lseek, fstat,
-// close, stat, lstat, access, realpath; dirshim.cpp's opendir/readdir/closedir ask it too). A /nfs/ path goes to the
+// close, stat, lstat, access, realpath; the directory functions ask it too: dirshim.cpp's in the ps5vk build, OrbisNfsDir.cpp's
+// in the RADV build, 2.62). A /nfs/ path goes to the
 // server; every other path, and every FILE or descriptor that isn't one of its own, goes to the real call unchanged.
 // Read-only: writing on a share fails with EROFS.
 //

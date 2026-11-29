@@ -1548,55 +1548,5 @@ char* __wrap_realpath(const char* path, char* resolved)
 	return out;
 }
 
-#if defined(ORBIS_NFS_WRAP_DIRS)
-// The PC test's opendir/readdir/closedir (the console's are dirshim.cpp's, which ask OpenDir/ReadDir/CloseDir).
-DIR* __real_opendir(const char* path);
-struct dirent* __real_readdir(DIR* d);
-int __real_closedir(DIR* d);
-struct FakeDir
-{
-	void* nfs;
-	struct dirent entry;
-};
-static std::mutex s_fake_dirs_mutex;
-static std::vector<FakeDir*> s_fake_dirs;
-static FakeDir* AsFake(DIR* d)
-{
-	std::lock_guard<std::mutex> lock(s_fake_dirs_mutex);
-	FakeDir* f = reinterpret_cast<FakeDir*>(d);
-	return std::find(s_fake_dirs.begin(), s_fake_dirs.end(), f) != s_fake_dirs.end() ? f : nullptr;
-}
-DIR* __wrap_opendir(const char* path)
-{
-	if (!IsPath(path))
-		return __real_opendir(path);
-	void* nfs = OrbisNfs::OpenDir(path);
-	if (!nfs)
-		return nullptr;
-	FakeDir* f = new FakeDir{nfs, {}};
-	std::lock_guard<std::mutex> lock(s_fake_dirs_mutex);
-	s_fake_dirs.push_back(f);
-	return reinterpret_cast<DIR*>(f);
-}
-struct dirent* __wrap_readdir(DIR* d)
-{
-	FakeDir* f = AsFake(d);
-	if (!f)
-		return __real_readdir(d);
-	return OrbisNfs::ReadDir(f->nfs, &f->entry) ? &f->entry : nullptr;
-}
-int __wrap_closedir(DIR* d)
-{
-	FakeDir* f = AsFake(d);
-	if (!f)
-		return __real_closedir(d);
-	{
-		std::lock_guard<std::mutex> lock(s_fake_dirs_mutex);
-		s_fake_dirs.erase(std::find(s_fake_dirs.begin(), s_fake_dirs.end(), f));
-	}
-	OrbisNfs::CloseDir(f->nfs);
-	delete f;
-	return 0;
-}
-#endif
+// The PC test's opendir, readdir, closedir, rewinddir and dirfd are OrbisNfsDir.cpp's (the RADV build's too).
 } // extern "C"

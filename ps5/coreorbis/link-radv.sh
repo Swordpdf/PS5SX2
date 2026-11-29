@@ -14,7 +14,8 @@
 #   - the names only PCSX2 uses and the recipe would rebind (clock_nanosleep, gmtime_r, getaddrinfo, freeaddrinfo) stay as
 #     link-vk.sh resolves them, and if_nameindex/if_freenameindex stay the port's (orbis-shims/ProsperoMisc.cpp);
 #   - the directory functions are the platform's as a family (RADV uses dirfd and rewinddir on its DIRs), so the port's
-#     own opendir/readdir/closedir (orbis-shims/dirshim.cpp) are left out of this link;
+#     own opendir/readdir/closedir (orbis-shims/dirshim.cpp) are left out of this link; 2.62: orbis-shims/OrbisNfsDir.cpp
+#     stands in front of the family for the folders on NFS shares (from 2.60 to 2.61 they listed nothing);
 #   - the archive carries its own zlib (a Mesa subproject), so the port's inflate sources (ps5/third_party/zlib) are left out.
 # The eboot finds out which driver it has at run time (include-orbis/OrbisDriver.h); nothing is compiled differently.
 #
@@ -126,9 +127,19 @@ while IFS= read -r name; do
 done < "$here/orbis-shims/OrbisNfs.wrap"
 nfs_obj=$(grep -o '[^ ]*orbis-shims/OrbisNfs\.o' <<<"$OBJS" | head -n 1)
 [[ -n $nfs_obj ]] || { echo "[link-radv] error: OrbisNfs.o is not among the port objects" >&2; exit 1; }
+# 2.62 (AI-assisted): access is the platform's too (bound below until 2.61), and the binding overrode OrbisNfs.cpp's
+# __wrap_access (the eboot had it at ps5_access's address): chained the same way now, __real_access -> ps5_access.
 "$OBJCOPY" --redefine-sym __real_fclose=ps5plat_wrap_fclose --redefine-sym __real_fflush=ps5plat_wrap_fflush \
+  --redefine-sym __real_access=ps5_access \
   "$nfs_obj" "$OUT/build/obj/OrbisNfs-radv.o"
 OBJS=${OBJS/"$nfs_obj"/"$OUT/build/obj/OrbisNfs-radv.o"}
+# 2.62 (AI-assisted; chronbox: a share mounted and listed nothing from 2.60 on): the folders on NFS shares. The directory
+# functions are bound to orbis-shims/OrbisNfsDir.cpp below, which lists /nfs/ folders through OrbisNfs.cpp and hands every
+# other DIR to the platform's ps5_<name>.
+sh "$NATIVE/tooling/prospero-clang18" -std=c++20 -O2 -march=znver2 -Wall -Wextra -ffunction-sections -fdata-sections \
+  -I"$here/include-orbis" -c "$here/orbis-shims/OrbisNfsDir.cpp" -o "$OUT/build/obj/OrbisNfsDir.o"
+OBJS="$OBJS $OUT/build/obj/OrbisNfsDir.o"
+nfs_dirs=(opendir readdir closedir rewinddir dirfd)
 rm -rf "$OUT/build/platform" && mkdir -p "$OUT/build/platform"
 cp "$RADV_PLATFORM" "$OUT/build/platform/libps5platform.a"
 (cd "$OUT/build/platform" && ar x libps5platform.a memstream.o &&
@@ -161,7 +172,7 @@ bound=(mkstemps openlog popen pclose open_memstream __xuname __assert
   arc4random arc4random_buf arc4random_uniform statvfs fstatvfs
   futimens
   opendir fdopendir readdir rewinddir dirfd closedir nl_langinfo nl_langinfo_l getpwuid_r
-  posix_fallocate access
+  posix_fallocate
   openat unlinkat fchmodat fstatat mkdirat renameat memfd_create)
 # 2026-11-23 (PS5_Vulkan 7f492b4's radv-link.sh): names bound only when the platform layer has them. strcasestr and mkstemp are
 # defined only by libScePosixForWebKit's stub and readlink, link and symlink only by libkernel_sys's, each import null at run time
@@ -176,7 +187,9 @@ map="$OUT/build/radv-platform-local.map"
 {
   printf '{\n    local:\n'
   for name in "${bound[@]}"; do
-    radv_flags+=("--defsym=$name=ps5_$name")
+    target=ps5_$name
+    [[ " ${nfs_dirs[*]} " == *" $name "* ]] && target=orbis_nfs_$name # 2.62: OrbisNfsDir.cpp, in front of ps5_<name>
+    radv_flags+=("--defsym=$name=$target")
     printf '        %s;\n' "$name"
   done
   printf '};\n'
@@ -228,6 +241,28 @@ echo "[link-radv] pie link (localized) OK"
 if ! grep -qE " [Tt] radv_GetInstanceProcAddr$" "$OUT/build/llvm-pie.nm"; then
   echo "[link-radv] error: RADV's entry point is not in the eboot (OrbisDriverIsRADV would say ps5vk)" >&2; exit 1
 fi
+# 2.62 (AI-assisted): the NFS shares' calls reach OrbisNfs.cpp and OrbisNfsDir.cpp in the eboot. 2.60 and 2.61 bound the
+# directory functions and access to the platform's past them, and nothing said so: a share mounted and listed nothing.
+nfs_check=$(awk -v wraps="$(grep -v -e '^#' -e '^$' "$here/orbis-shims/OrbisNfs.wrap" | tr '\n' ' ')" -v dirs="${nfs_dirs[*]}" '
+  NF == 3 { addr[$3] = $1; type[$3] = $2; if ($3 ~ /^ps5(plat)?_/) platform[$1] = $3 }
+  END {
+    n = split(wraps, w, " ")
+    for (i = 1; i <= n; i++) {
+      s = "__wrap_" w[i]
+      if (!(s in addr) || type[s] !~ /^[Tt]$/) print s " is not a function in the eboot"
+      else if (addr[s] in platform) print s " is the platform'\''s " platform[addr[s]] " (OrbisNfs.cpp'\''s was overridden)"
+    }
+    n = split(dirs, d, " ")
+    for (i = 1; i <= n; i++)
+      if (!(d[i] in addr) || !(("orbis_nfs_" d[i]) in addr) || addr[d[i]] != addr["orbis_nfs_" d[i]])
+        print d[i] " is not OrbisNfsDir.cpp'\''s orbis_nfs_" d[i]
+  }' "$OUT/build/llvm-pie.nm")
+if [[ -n $nfs_check ]]; then
+  echo "[link-radv] error: the NFS shares' calls don't reach their code:" >&2
+  sed 's/^/  /' <<<"$nfs_check" >&2
+  exit 1
+fi
+echo "[link-radv] NFS shares: the $(grep -c -v -e '^#' -e '^$' "$here/orbis-shims/OrbisNfs.wrap") wrapped calls reach OrbisNfs.cpp, ${nfs_dirs[*]} OrbisNfsDir.cpp"
 
 # 5. Native link, console preparation and signing, as link-vk.sh.
 if [[ ! -x $TOOL ]]; then

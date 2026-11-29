@@ -50,16 +50,19 @@ wait
 cxx_flags=(-std=c++20 -O1 -g -Wall -Wextra -Wno-unused-function -Wno-unused-parameter -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
   -I"$coreorbis/include-orbis" -I"$nfs/include" -I"$fe" -I"$pcsx2/3rdparty/vulkan/include" -I"$pcsx2/3rdparty/libchdr/include"
   -I"$pcsx2/ps5/third_party/lz4" "${san[@]}")
-"$CXX" "${cxx_flags[@]}" -DORBIS_NFS_WRAP_DIRS -c "$coreorbis/orbis-shims/OrbisNfs.cpp" -o "$work/OrbisNfs.o"
+"$CXX" "${cxx_flags[@]}" -c "$coreorbis/orbis-shims/OrbisNfs.cpp" -o "$work/OrbisNfs.o"
+# 2.62: the directory family as the RADV eboot has it (orbis-shims/OrbisNfsDir.cpp), in front of the PC's.
+"$CXX" "${cxx_flags[@]}" -DORBIS_NFS_DIR_PC_TEST -c "$coreorbis/orbis-shims/OrbisNfsDir.cpp" -o "$work/OrbisNfsDir.o"
 
-# The console's --wrap list, and the PC's opendir/readdir/closedir (the console's are dirshim.cpp's).
+# The console's --wrap list, and the PC's directory family (the console's: OrbisNfsDir.cpp's in the RADV build, dirshim.cpp's
+# in ps5vk).
 wraps=()
 while IFS= read -r name; do
   [[ -z $name || $name == \#* ]] && continue
   wraps+=("-Wl,--wrap=$name")
 done < "$coreorbis/orbis-shims/OrbisNfs.wrap"
-wraps+=(-Wl,--wrap=opendir -Wl,--wrap=readdir -Wl,--wrap=closedir)
-"$CXX" "${cxx_flags[@]}" "$here/test_nfs.cpp" "$work/OrbisNfs.o" "$fe/fe_games.cpp" "$fe/fe_covers.cpp" "$fe/fe_text.cpp" \
+wraps+=(-Wl,--wrap=opendir -Wl,--wrap=readdir -Wl,--wrap=closedir -Wl,--wrap=rewinddir -Wl,--wrap=dirfd)
+"$CXX" "${cxx_flags[@]}" "$here/test_nfs.cpp" "$work/OrbisNfs.o" "$work/OrbisNfsDir.o" "$fe/fe_games.cpp" "$fe/fe_covers.cpp" "$fe/fe_text.cpp" \
   "$fe/fe_i18n.cpp" "$fe/fe_settings.cpp" "$work/lz4.o" "$work/chd_stub.o" "${objs[@]}" "${wraps[@]}" \
   -o "$work/test_nfs" -lz -lpthread
 
