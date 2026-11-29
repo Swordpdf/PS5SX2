@@ -748,6 +748,7 @@ struct Display
 	std::vector<VkImage> images;
 	VkExtent2D extent = {};
 	VkSemaphore acquired[2] = {}, rendered[2] = {};
+	bool high_rate = false; // 2.62: OrbisFrontendPaths::shelf_120hz (PS5SX2/Shelf120Hz): the mode nearest 120 Hz, else the one nearest 60
 
 	bool Fail(const char* what, VkResult r)
 	{
@@ -848,8 +849,10 @@ struct Display
 			// declares high frame rates and the output supports them, else only 59.94 Hz ones); the flag shelf60 keeps the shelf at
 			// 60 Hz. On the owner's Pro: at 60 Hz the shelf drew all 300 frames of every 5 s while scrolling (the worst 17-22 ms) and
 			// still felt choppy after a game at 120 Hz; at 119.88 Hz it draws 600 (the worst 9-15 ms).
-			static const int64_t target_mhz = OrbisFlag("shelf60") ? 60000 : 120000;
-			auto off_target = [](const VkDisplayModePropertiesKHR& x) {
+			// 2.62 (owner: "i also dont want 120hz by default at all times. can we make a toggle in the settings"): only with the
+			// setting Shelf at 120 Hz (PS5SX2/Shelf120Hz, off by default); else the mode nearest 60 Hz, as before 11-24.
+			const int64_t target_mhz = high_rate && !OrbisFlag("shelf60") ? 120000 : 60000;
+			auto off_target = [target_mhz](const VkDisplayModePropertiesKHR& x) {
 				const int64_t mhz = static_cast<int64_t>(x.parameters.refreshRate);
 				return mhz > target_mhz ? mhz - target_mhz : target_mhz - mhz;
 			};
@@ -2389,6 +2392,7 @@ std::string orbis_frontend_run(const OrbisFrontendPaths& paths, const char* buil
 	};
 	// Heap objects, so a download still running at the end can be left to finish on its own.
 	Display* display = new Display();
+	display->high_rate = paths.shelf_120hz; // 2.62: PS5SX2/Shelf120Hz
 	const bool display_ok = display->Init();
 	phase("display (Vulkan instance, device, mode, swapchain) ready");
 	beside.join();

@@ -4865,6 +4865,7 @@ bool OrbisVkUiReady()
 // a 60 fps game at 60 Hz to 30 fps), with a pause when the game slows while frames are generated; nothing is recorded while there
 // is no room for a generated frame (a 60 fps game at 60 Hz), and the interpolator is only made once there is.
 bool g_orbis_fg_wanted = false; // main-boot.cpp sets it from PS5SX2/FrameGeneration before the GS opens
+bool g_orbis_game_120hz = true; // 2.62: main-boot.cpp, PS5SX2/Game120Hz: frame generation may switch the TV to 120 Hz (VKSwapChain.cpp)
 std::atomic<bool> g_orbis_fg_active{false}; // frames are being generated (the FPS box says "FG"; 186: and the latency cap stands aside)
 extern unsigned g_orbis_fw_version; // 186: main-boot.cpp, the console's firmware in BCD (0x04030000 = 4.03; 0 unknown)
 extern std::atomic<unsigned> g_orbis_stick_deflection; // 2026-11-15 (flag lsfgdump): main-boot.cpp, player 1's sticks, 0-127
@@ -5067,9 +5068,11 @@ namespace
 					{
 						s_note_shown = true;
 						const bool label = !OrbisFlag("nofgnote");
+						// 2.62: with 120 Hz in games switched off (PS5SX2/Game120Hz) the 60 Hz output is the player's choice: say that.
+						const char* const note = g_orbis_game_120hz ? "FG: NO 120 HZ OUTPUT" : "FG: 120 HZ IN GAMES IS OFF";
 						if (label)
-							OrbisOSDLabel("FG: NO 120 HZ OUTPUT");
-						printf("[fg] on-screen label \"FG: NO 120 HZ OUTPUT\": %s\n", label ? "shown once" : "off (flag nofgnote)");
+							OrbisOSDLabel(note);
+						printf("[fg] on-screen label \"%s\": %s\n", note, label ? "shown once" : "off (flag nofgnote)");
 					}
 				}
 				break;

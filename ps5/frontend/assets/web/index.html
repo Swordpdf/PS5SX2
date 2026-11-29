@@ -372,6 +372,9 @@ const GROUPS = [
     { key: "PS5SX2/DiscInsert", label: "Disc put in", type: "seg", def: "ask", cols: 3,
       options: [["ask","Ask"],["play","Play from the disc"],["shelf","Nothing"]],
       hint: "What happens when you put in a PS2 disc that is not copied. Ask: play it from the disc or copy it first. Play from the disc: it starts at once, nothing is copied. Nothing: the disc waits on the shelf; pick it there to be asked." },
+    // 2.62: the shelf's display rate (fe_ps5.cpp Display), read when PS5SX2 starts.
+    { key: "PS5SX2/Shelf120Hz", label: "Shelf at 120 Hz", type: "toggle", def: "false", short: "120 Hz shelf %", restart: true, later: "the shelf's display rate",
+      hint: "On: the shelf runs at 120 Hz where the TV and the PS5's Video Output settings take it (Settings > Screen and Video > Video Output, 120 Hz Output on, a resolution of Automatic or 4K): smoother scrolling. Off: 60 Hz, and a game that ran at 120 Hz (Frame generation) goes back to 60 as it leaves. Read when PS5SX2 starts." },
   ]},
   // vk-285-139: games start from the cheat disc (a GameShark: picked under it, all games), the game's own discs after it.
   { title: "Discs", items: [
@@ -400,6 +403,9 @@ const GROUPS = [
     { key: "PS5SX2/FrameGenMethod", label: "Frame gen method", type: "seg", def: "PS5SX2", short: "FG %", restart: true,
       options: [["PS5SX2","PS5SX2"],["Lossless","Lossless Scaling"]],
       hint: "How Frame generation makes its frames: PS5SX2's own, or Lossless Scaling's. Lossless Scaling cannot come with PS5SX2: it needs your own copy of the program. On the PC where Lossless Scaling is installed, find Lossless.dll in its folder (with Steam: steamapps/common/Lossless Scaling) and copy it to the console as /data/PCSX2/lossless/Lossless.dll. Without that file Lossless Scaling is unavailable and PS5SX2's own frame generation is used (boot.log says why in its [fg] lsfg: lines). Experimental, not yet tried on a console. Takes effect when the game starts." },
+    // 2.62: VKSwapChain.cpp's mode with frame generation (main-boot.cpp g_orbis_game_120hz), read when the game starts.
+    { key: "PS5SX2/Game120Hz", label: "120 Hz in games", type: "toggle", def: "true", short: "120 Hz %", restart: true,
+      hint: "On: with Frame generation on, the TV switches to 120 Hz for the game, so a 60 fps game shows at 120 (and a PAL game at 50 fps at 100). Off: the TV stays at 60 Hz for every game, and Frame generation only fills in games at 30 fps or less (25 for PAL). Without Frame generation games run at 60 Hz either way. Takes effect when the game starts." },
   ]},
   { title: "Graphics", items: [
     { key: "PS5SX2/Renderer", label: "Renderer", type: "seg", def: "Hardware", short: "%", restart: true,

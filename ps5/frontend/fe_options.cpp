@@ -430,6 +430,12 @@ const std::vector<OptionGroup>& OptionGroups()
 				// 2.41 (AI-assisted): the shelf reads it when a disc goes in (fe_app.cpp PollDiscAsk).
 				Seg("PS5SX2/DiscInsert", "Disc put in", "ask", "", {{"ask", "Ask"}, {"play", "Play from the disc"}, {"shelf", "Nothing"}},
 					"What happens when you put in a PS2 disc that is not copied. Ask: play it from the disc or copy it first. Play from the disc: it starts at once, nothing is copied. Nothing: the disc waits on the shelf; pick it there to be asked."),
+				// 2.62 (AI-assisted; owner: "i also dont want 120hz by default at all times. can we make a toggle in the settings"): the
+				// shelf's display mode (fe_ps5.cpp Display); "back to the menu" puts a game's 120 Hz output back unless it is on.
+				Toggle("PS5SX2/Shelf120Hz", "Shelf at 120 Hz", "false", "120 Hz shelf %",
+					"On: the shelf runs at 120 Hz where the TV and the PS5's Video Output settings take it (smoother scrolling). Off: 60 Hz, "
+					"and a game that ran at 120 Hz goes back to 60 as it leaves. Read when PS5SX2 starts.",
+					true),
 			},
 			kTabSettings, false, true},
 		// vk-285-139 (AI-assisted; swordpdf: a GameShark disc for all games, "it would have to be disc 1 at all times"): games
@@ -469,6 +475,12 @@ const std::vector<OptionGroup>& OptionGroups()
 				Seg("PS5SX2/FrameGenMethod", "Frame gen method", "PS5SX2", "FG %", {{"PS5SX2", "PS5SX2"}, {"Lossless", "Lossless Scaling"}},
 					"How Frame generation makes its frames. Lossless Scaling needs your own Lossless.dll from Lossless Scaling's folder on a PC, "
 					"copied to /data/PCSX2/lossless (none comes with PS5SX2); without it PS5SX2's own is used. Experimental.",
+					true),
+				// 2.62 (AI-assisted; owner: a toggle for 120 Hz in games): VKSwapChain.cpp's mode with frame generation, read when the game
+				// starts (main-boot.cpp g_orbis_game_120hz).
+				Toggle("PS5SX2/Game120Hz", "120 Hz in games", "true", "120 Hz %",
+					"On: with Frame generation on, the TV switches to 120 Hz for the game, so a 60 fps game shows at 120. Off: the TV stays at "
+					"60 Hz, and Frame generation only fills in games at 30 fps or less.",
 					true),
 			}},
 		{"Graphics",

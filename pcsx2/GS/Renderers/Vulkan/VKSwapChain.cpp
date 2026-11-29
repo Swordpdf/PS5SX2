@@ -96,7 +96,11 @@ static VkSurfaceKHR CreateOrbisDisplaySurface(VkInstance instance, VkPhysicalDev
 	// 60 fps game is shown at 120 with a generated frame between two of its own (GSDeviceVK.cpp, "frame generation").
 	// vk-285-133: the modes offered go to boot.log (vk-285-131's console run had only the 60 Hz one, and nothing said so).
 	extern bool g_orbis_fg_wanted;
-	const s64 wanted_mhz = g_orbis_fg_wanted ? 120000 : 60000;
+	// 2.62 (owner: a toggle for 120 Hz in games): with PS5SX2/Game120Hz off (GSDeviceVK.cpp's g_orbis_game_120hz), the one nearest
+	// 60 Hz even with frame generation on: it then only has room in games at 30 fps or less.
+	extern bool g_orbis_game_120hz;
+	const bool want_120 = g_orbis_fg_wanted && g_orbis_game_120hz;
+	const s64 wanted_mhz = want_120 ? 120000 : 60000;
 	VkDisplayKHR chosen_display = VK_NULL_HANDLE;
 	VkDisplayModePropertiesKHR chosen_mode = {};
 	const auto off_60hz = [wanted_mhz](const VkDisplayModePropertiesKHR& m) {
@@ -172,9 +176,11 @@ static VkSurfaceKHR CreateOrbisDisplaySurface(VkInstance instance, VkPhysicalDev
 	// The rate frame generation paces against is not named here: the driver has not opened the output yet (a listed 119.88 Hz mode is no
 	// promise). The "[display] swapchain:" and "[display] frame generation paces against" lines after the swapchain say what it is.
 	printf("[display] modes offered: %s; %s: %.2f Hz\n", offered.c_str(),
-		g_orbis_fg_wanted ? "frame generation is on, so the one nearest 120 Hz" : "the one nearest 60 Hz",
+		want_120 ? "frame generation is on, so the one nearest 120 Hz" :
+		g_orbis_fg_wanted ? "frame generation is on but 120 Hz in games is off (PS5SX2/Game120Hz), so the one nearest 60 Hz" :
+		"the one nearest 60 Hz",
 		chosen_mode.parameters.refreshRate / 1000.0);
-	if (g_orbis_fg_wanted && chosen_mode.parameters.refreshRate < 100000)
+	if (want_120 && chosen_mode.parameters.refreshRate < 100000)
 		printf("[display] frame generation is on but no mode at 100 Hz or more is listed, so the output may stay at 60 Hz (with ps5vk, the "
 			   "title's param.json has to declare attribute3 0x80040: see the [boot] param.json line; the [display] swapchain and \"frame "
 			   "generation paces against\" lines below have the driver's own verdict)\n");

@@ -2091,6 +2091,8 @@ static bool orbis_mtvu_after_gamedb(bool from_settings)
 // two presents a frame at 120 Hz never fill the swapchain's queue. Applied to the settings layer at the boot and at each live reload
 // (which rebuilds the layer from the files).
 extern bool g_orbis_fg_wanted;
+extern bool g_orbis_game_120hz; // 2.62: GSDeviceVK.cpp; PS5SX2/Game120Hz, read with frame generation before the GS opens
+static bool orbis_gs_ini_bool(const char* key, bool def); // 2.62: the leave path reads PS5SX2/Shelf120Hz (defined with the folders)
 // 2026-11-14 (AI-assisted): PS5SX2/FrameGenMethod (GSDeviceVK.cpp): "PS5SX2" (the default) or "Lossless" (Lossless Scaling's frame
 // generation, from the player's own /data/PCSX2/lossless/Lossless.dll). Read with PS5SX2/FrameGeneration, before the GS opens: the
 // device is made with what the method needs.
@@ -2202,6 +2204,11 @@ void orbis_reload_gs_ini_cpu()
   if ((trial.GetBoolValue("PS5SX2", "FrameGeneration", false) && !g_sw_renderer) != g_orbis_fg_wanted)
   {
     printf("[gsini] frame generation stays %s until the next launch\n", g_orbis_fg_wanted ? "on" : "off");
+    kept = true;
+  }
+  if (trial.GetBoolValue("PS5SX2", "Game120Hz", true) != g_orbis_game_120hz) // 2.62: the display's mode is picked with the swapchain too
+  {
+    printf("[gsini] 120 Hz in games stays %s until the next launch\n", g_orbis_game_120hz ? "on" : "off");
     kept = true;
   }
   if (orbis_fg_method_from(trial) != g_orbis_fg_method) // 2026-11-14: the same for its method
@@ -2960,10 +2967,15 @@ static bool orbis_leave_process(bool relay, const OrbisLeaveFlags& fl)
   // 2026-11-24: so does an output at 119.88 Hz now, unless the flag shelf60 is set: the shelf takes the 119.88 Hz mode itself when it
   // is offered (fe_ps5.cpp), so a game's 120 Hz output goes on into the shelf without a change to 60 Hz and back on the way. An output
   // at 59.94 Hz (or anything else) is put back as before.
+  // 2.62: only with Shelf at 120 Hz on (PS5SX2/Shelf120Hz, off by default): the shelf takes the 59.94 Hz mode otherwise.
   const uint32_t output_mhz = OrbisDriverOutputMilliHz();
-  const bool keep_for_shelf = output_mhz == 119880 && !orbis_flag("shelf60");
+  const bool shelf_120 = orbis_gs_ini_bool("Shelf120Hz", false);
+  const bool keep_for_shelf = output_mhz == 119880 && shelf_120 && !orbis_flag("shelf60");
   if (keep_for_shelf)
-    printf("[menu] the output stays at 119.88 Hz: the shelf takes that mode too (flag shelf60: back to 59.94 Hz as the game leaves)\n");
+    printf("[menu] the output stays at 119.88 Hz: the shelf takes that mode too (Shelf at 120 Hz is on; flag shelf60: back to 59.94 Hz)\n");
+  else if (output_mhz == 119880)
+    printf("[menu] the output goes back to 59.94 Hz as the game leaves (%s)\n",
+      shelf_120 ? "flag shelf60" : "Shelf at 120 Hz, PS5SX2/Shelf120Hz, is off");
   if (!orbis_flag("menu_keepoutput") && !keep_for_shelf)
   {
     orbis_output_default(); // before the exit, never after: frame generation's 120 Hz output (and the PAL modes) go back to the default first
@@ -3436,6 +3448,7 @@ static OrbisFrontendPaths orbis_frontend_paths(bool allow_download)
   fe.game_dirs = s_roots.dirs;
   fe.only_set_folders = s_roots.only_set;
   fe.scan_subfolders = s_roots.scan_subfolders;
+  fe.shelf_120hz = orbis_gs_ini_bool("Shelf120Hz", false); // 2.62: the shelf at 120 Hz only with the setting (fe_ps5.cpp Display)
   fe.roots_signature = s_roots.signature;
   fe.games_folder_note = s_roots.only_set ? s_roots.first_set : std::string();
   fe.usb_list = OrbisDir("cache") + "/usb-games.txt";
@@ -5944,6 +5957,9 @@ int main()
     // presented before the second (GSDeviceVK.cpp, "frame generation"), with the TV in its 120 Hz mode for the game (VKSwapChain.cpp
     // picks the mode when the swapchain is made, so it is read here, before the GS opens). Needs proper testing.
     g_orbis_fg_wanted = s_base_si.GetBoolValue("PS5SX2", "FrameGeneration", false) && !g_sw_renderer;
+    // 2.62 (owner: a toggle for 120 Hz in games): PS5SX2/Game120Hz, per game or in gs.ini, on by default. Off: frame generation keeps
+    // the TV at 60 Hz (VKSwapChain.cpp picks the mode nearest 60), so only games at 30 fps or less get generated frames.
+    g_orbis_game_120hz = s_base_si.GetBoolValue("PS5SX2", "Game120Hz", true);
     // The latency hold (RPCS3-PS5 m74): at 120 Hz each game frame brings two presents, which fill every refresh; a game a hair
     // faster than half the display's rate would fill the swapchain's queue and show every frame later from then on. The game
     // runs 0.08% slow instead (59.89 fps for NTSC's 59.94): the queue stays empty, and once in a while a refresh repeats.
@@ -5974,6 +5990,11 @@ int main()
                                          s_game_ini_path + (access(s_game_ini_path.c_str(), F_OK) == 0 ? " (found)" : " (none)")) +
               " or in gs.ini)";
       printf("[boot] frame generation: %s\n", why.c_str());
+      if (g_orbis_fg_wanted) // 2.62
+        printf("[boot] 120 Hz in games: %s (PS5SX2/Game120Hz%s)\n",
+               g_orbis_game_120hz ? "on: the TV switches to 120 Hz for the generated frames"
+                                  : "off: the TV stays at 60 Hz, so only games at 30 fps or less get generated frames",
+               s_base_si.ContainsValue("PS5SX2", "Game120Hz") ? "" : " not set: the default");
       // 2026-11-14: its method (GSDeviceVK.cpp reads the DLL and logs "[fg] lsfg:" lines when it is Lossless Scaling).
       g_orbis_fg_method = orbis_fg_method_from(s_base_si);
       if (g_orbis_fg_wanted || g_orbis_fg_method == 1)
@@ -5992,7 +6013,7 @@ int main()
     fflush(stdout);
     // 2.11: with a driver that has no 120 Hz output of its own (2.03 to 2.10's), the app's switch (flag fg120, opt-in; flag nofg120
     // turns it off) runs on a thread of its own from here, beside the VM's boot; the swapchain waits for it (VKSwapChain.cpp).
-    OrbisVideoOutStart(g_orbis_fg_wanted);
+    OrbisVideoOutStart(g_orbis_fg_wanted && g_orbis_game_120hz); // 2.62: not with 120 Hz in games off
   }
 #endif
   {

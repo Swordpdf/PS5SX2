@@ -32,6 +32,7 @@ struct OrbisFrontendPaths
 	std::vector<std::string> game_dirs;
 	bool only_set_folders = false;
 	bool scan_subfolders = true;       // PS5SX2/ScanSubfolders: also the folders in each of game_dirs (ScanGames)
+	bool shelf_120hz = false;          // 2.62 (owner: "i dont want 120hz by default at all times"): PS5SX2/Shelf120Hz, the shelf at 120 Hz where offered
 	std::string roots_signature;       // what usb_list was written for (fe_roots.h): a list for other roots is not used
 	std::string games_folder_note;     // only_set_folders: the folder the empty shelf names (the first set folder)
 	std::string usb_list;              // cache/usb-games.txt: the USB games seen, for the next start's cover prefetch
