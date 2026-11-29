@@ -23,7 +23,8 @@
  *      and at least one "yield" -> the drives are its own to ask (its "PS5SX2's disc helper runs" mode off); otherwise as before.
  *   4. The system's "Unsupported Disc" tile: hidden here only while a PS2 disc is in (as before), put back at a stand-alone payload's stop
  *      only when a PS2 disc is in (it used to put it back for any disc, a PS3 one too, against the PS5SX3 helper's hide).
- *   5. Title IDs: PS5SX2 = PPSA99203, 99230 (Reload), 99231-38 (disc tiles), 99251-60 (game tiles), 99299 (ShadowMount+ busy probe);
+ *   5. Title IDs: PS5SX2 = PPSA99203, 99230 (Reload), 99231-38 (disc tiles), 99251-60 (game tiles; 171r: 99204-29 and 99239-98, so
+ *      PPSA99203..99299 are all PS5SX2's), 99299 (ShadowMount+ busy probe);
  *      PS5SX3 = PPSA99303, 99331-34 (disc tiles), 99339 (its probe), 99340-89 (game tiles). A removed tile's leftover concept rows are
  *      deleted only when no title outside PS5SX2's own IDs uses that concept (dc_ps5sx2_tid; disc_compat_db.h).
  *
@@ -74,12 +75,13 @@ static inline const char *dc_kind_name(int k) {
     }
 }
 
-/* PS5SX2's own title IDs: PPSA99203 (the app), 99230-99238 (the Reload and disc tiles), 99251-99260 (game tiles), 99299 (the busy probe). */
+/* PS5SX2's own title IDs: PPSA99203 (the app), 99230-99238 (the Reload and disc tiles), 99251-99260 (game tiles), 99299 (the busy probe);
+ * 171r: the game tiles also 99204-99229 and 99239-99298 (gametile.c kGameSlots), so every id from 99203 to 99299 (99200-02 are not ours). */
 static inline int dc_ps5sx2_tid(const char *t) {
     if (!t || strncmp(t, "PPSA992", 7) != 0 || t[7] < '0' || t[7] > '9' || t[8] < '0' || t[8] > '9') return 0;
     if (t[9] != '\0' && t[9] != '_') return 0;
     const int n = (t[7] - '0') * 10 + (t[8] - '0');
-    return n == 3 || (n >= 30 && n <= 38) || (n >= 51 && n <= 60) || n == 99;
+    return n >= 3 && n <= 99;
 }
 
 /* PS5SX3's (for the log): PPSA99303, 99331-99334, 99339, 99340-99389. */

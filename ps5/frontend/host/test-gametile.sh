@@ -133,12 +133,18 @@ run stuck --tiles "game 0" "wait 1" "helper stuck" "press square" "wait 0.4" "pr
 # The helper answers with a failure: Failed (the reason on the help line); a retry works.
 run fail --tiles "game 0" "wait 1" "helper fail nogame" "press square" "wait 0.4" "press down 2" "wait 0.3" "press cross" "wait 3" "expect tilephase=5" "shot tile-failed" \
   "helper ok" "press cross" "expect tilephase=1" "wait 8" "expect tilephase=4" "expect tilereq=2"
-# A limit of 10 tiles: the 11th game fails with the helper's word (the host has five games: the helper is told the limit is reached by seeding ten tiles first).
-run limit --tiles "game 1" "wait 1" \
-  "helper seed /data/a1.iso|PPSA99251|S1|One|ok" "helper seed /data/a2.iso|PPSA99252|S2|Two|ok" "helper seed /data/a3.iso|PPSA99253|S3|Three|ok" \
-  "helper seed /data/a4.iso|PPSA99254|S4|Four|ok" "helper seed /data/a5.iso|PPSA99255|S5|Five|ok" "helper seed /data/a6.iso|PPSA99256|S6|Six|ok" \
-  "helper seed /data/a7.iso|PPSA99257|S7|Seven|ok" "helper seed /data/a8.iso|PPSA99258|S8|Eight|ok" "helper seed /data/a9.iso|PPSA99259|S9|Nine|ok" \
-  "helper seed /data/a10.iso|PPSA99260|S10|Ten|ok" "press square" "wait 0.4" "press down 2" "wait 0.3" "expect tilephase=0" "press cross" "wait 4" "expect tilephase=5" "shot tile-limit"
+# A limit of 86 tiles (2.62, helper 171r; 10 before): the 87th game fails with the helper's word (the host has five games: the helper is told the limit is reached by
+# seeding all 86 tiles first, in the helper's slot order: 99251..99298, 99239..99250, 99204..99229).
+seeds=()
+for s in $(seq 0 85); do
+  if (( s < 48 )); then n=$((99251 + s)); elif (( s < 60 )); then n=$((99239 + s - 48)); else n=$((99204 + s - 60)); fi
+  seeds+=("helper seed /data/a$s.iso|PPSA$n|S$s|Game $s|ok")
+done
+run limit --tiles "game 1" "wait 1" "${seeds[@]}" \
+  "press square" "wait 0.4" "press down 2" "wait 0.3" "expect tilephase=0" "press cross" "wait 4" "expect tilephase=5" "shot tile-limit"
+# 85 seeded: the 86th game gets the last free slot (2.62: the eleventh and later slots are usable, the old limit is gone).
+run limit85 --tiles "game 1" "wait 1" "${seeds[@]:0:85}" \
+  "press square" "wait 0.4" "press down 2" "wait 0.3" "expect tilephase=0" "press cross" "wait 8" "expect tilephase=4"
 # A game whose tile is there already (the state file says ok) shows On without a request; the tile of the game this process runs from is not taken off from inside it.
 run seeded --tiles "game 0" "wait 1" "helper seed $GOW|PPSA99251|SCUS-97399|God of War|ok" "wait 0.2" "press square" "wait 0.4" "press down 2" "wait 0.3" "expect tilephase=4" "expect tilereq=0"
 run own-tile --tiles --own-tile "$GOW" "game 0" "wait 1" "helper seed $GOW|PPSA99251|SCUS-97399|God of War|ok" "wait 0.2" "press square" "wait 0.4" "press down 2" "wait 0.3" \

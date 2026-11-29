@@ -36,10 +36,13 @@ Anything else in D is unknown to both halves and MUST be ignored.
 
 ## 3. Tile ids and slots
 
-* Range: `PPSA99251 .. PPSA99260` (10 tiles, index s = 0..9). Reserved by this payload. Others: PPSA99203 = the shelf, PPSA99230 = Reload tile,
-  PPSA99231..38 = disc tiles, PPSA99299 = smp_busy()'s probe id (never a tile), PPSA99261..99290 = reserved for growth (never 99299).
-* Content id of tile s: `UP9000-PPSA992nn_00-PS5SX2DISCTILE<31+s>` (36 chars; 31..40, no clash with disc 01..08 / Reload 09 / ids 10..30);
-  concept id = the digits of the id (`99251`); titleName = the cleaned title.
+* Range (171r, 2.62): 86 tiles, index s = 0..85, in this order: `PPSA99251 .. PPSA99260` (s = 0..9, the 171g range, unchanged), then
+  `PPSA99261 .. PPSA99298` (s = 10..47), `PPSA99239 .. PPSA99250` (s = 48..59) and `PPSA99204 .. PPSA99229` (s = 60..85): gametile.c's kGameSlots,
+  the app's fe_gametile.h TileNumber(). Reserved by this payload. Others: PPSA99203 = the shelf, PPSA99230 = Reload tile, PPSA99231..38 = disc
+  tiles, PPSA99299 = smp_busy()'s probe id (never a tile); PPSA99200..02 are another port's (never used). Until 171q: 10 tiles, s = 0..9.
+* Content id of tile s: `UP9000-PPSA992nn_00-PS5SX2DISCTILE<31+s>` for s = 0..9 (36 chars; 31..40, no clash with disc 01..08 / Reload 09),
+  `UP9000-PPSA992nn_00-PS5SX2GTILE992nn` for s >= 10 (171r; 36 chars: the id's own digits); concept id = the digits of the id (`99251`);
+  titleName = the cleaned title.
 * Allocation (helper, main loop): ring from `next.txt` (index of the slot after the last one used, written at every allocation). A slot is
   usable when: state FREE; no folder `/data/homebrew/<id>` exists; and it is OURS (a ledger `<id>.sig` exists) or it is clean AND the shell
   database has no rows for it. Pass 1 takes only CLEAN slots (neither `/user/app/<id>` nor `/user/appmeta/<id>`), pass 2 accepts a slot with
@@ -86,7 +89,7 @@ The helper takes a request file only when it starts with the line `v1`; a file o
 
 ### 4.2 `D/state.txt` (helper -> app): whole file, tmp + rename, NO header line
 
-One line per slot that holds a tile (index order PPSA99251..60), then one line per failed request (oldest first):
+One line per slot that holds a tile (index order, section 3), then one line per failed request (oldest first):
 
 ```
 <id>\t<path>\t<serial>\t<title>\t<status>\n
@@ -238,7 +241,7 @@ per 4.1 including /data|/mnt) whenever `tiles_dir` is set. Value text per phase 
 
 Reason texts (`failed:<reason>`; an unknown reason is shown as `Failed (<reason>)`, escaped on the page):
 `nogame` = `The helper cannot find the game file (is its drive connected?).`  `badpath` = `The helper cannot use this path (only files under /data or on a drive under /mnt).`
-`limit` = `All 10 game tiles are in use: take one off first.`  `nospace` = `Not enough free space on /data (about 200 MB are needed).`
+`limit` = `All 86 game tiles are in use (10 with a helper older than 171r): take one off first.`  `nospace` = `Not enough free space on /data (about 200 MB are needed).`
 `build` = `Building the tile failed (the helper's log has the details).`  `disabled` = `Game tiles are switched off in the helper (flag gametile_off, or gametiles missing).`
 `busy` = `The helper's request queue is full: try again in a minute.`  `damaged` = `The tile's folder was damaged and has been taken down: add it again.`
 
@@ -273,7 +276,7 @@ not taken yet). Needs new plumbing; without it the texts above carry the message
    `orbis_eventf`; if not: log, notification (missing vs invalid, section 8), the shelf opens. No serial fall-back search, no USB renumbering in v1.
 5. `disc-launch.txt` block: `else if (s_game_tile_started) { log; }` before the file is read: the file is left for the next normal start.
 6. Failed start: `if (frontend_ran || s_game_tile_started) orbis_restart_to_menu();`.
-7. L1+R1+Touch: `orbis_own_tile_dir()` dispatches to the game search first when `s_tile_is_game`: candidates = `/data/homebrew/<tile= id>` when it is in PPSA99251..60, else the ten ids; a candidate counts when its `game-tile.txt`
+7. L1+R1+Touch: `orbis_own_tile_dir()` dispatches to the game search first when `s_tile_is_game`: candidates = `/data/homebrew/<tile= id>` when it is in the range (section 3), else every id of it; a candidate counts when its `game-tile.txt`
    has the same inode + size + mtime as `s_tile_game_st` or the same first line; exactly one must count (never guessed) -> the closing title is that folder's name. Disc-tile code is untouched.
 8. `orbis_own_tile_game()` (non-static) returns the game path when `s_tile_is_game`, else "" (feeds `AppConfig::own_tile_game`: the sheet and `/api/tile` refuse to REMOVE the tile this process runs from).
 9. Nothing else changes for a disc tile or a normal start: `tile_game` is empty, `s_tile_is_game` and `s_game_tile_started` are false. `lastgame.txt` is NOT written at a tile start in v1 (C25).

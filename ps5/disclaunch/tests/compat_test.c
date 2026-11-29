@@ -277,11 +277,13 @@ static void test_status(void) {
 /* ---------------------------------------------------------------- the title IDs */
 static void test_ids(void) {
     printf("title IDs: PS5SX2's and PS5SX3's ranges\n");
-    const char *ours[] = {"PPSA99203", "PPSA99230", "PPSA99231", "PPSA99238", "PPSA99251", "PPSA99260", "PPSA99299", "PPSA99231_000"};
+    /* 171r: the game tiles' 99204-29 and 99239-98 too (gametile.c kGameSlots) */
+    const char *ours[] = {"PPSA99203", "PPSA99230", "PPSA99231", "PPSA99238", "PPSA99251", "PPSA99260", "PPSA99299", "PPSA99231_000",
+                          "PPSA99204", "PPSA99229", "PPSA99239", "PPSA99250", "PPSA99261", "PPSA99290", "PPSA99298", "PPSA99265_001"};
     for (size_t i = 0; i < sizeof(ours) / sizeof(ours[0]); i++) CHECK(dc_ps5sx2_tid(ours[i]) && !dc_ps5sx3_tid(ours[i]), "%s is PS5SX2's", ours[i]);
     const char *theirs[] = {"PPSA99303", "PPSA99331", "PPSA99334", "PPSA99339", "PPSA99341", "PPSA99388", "PPSA99389"};
     for (size_t i = 0; i < sizeof(theirs) / sizeof(theirs[0]); i++) CHECK(dc_ps5sx3_tid(theirs[i]) && !dc_ps5sx2_tid(theirs[i]), "%s is PS5SX3's", theirs[i]);
-    const char *none[] = {"PPSA99239", "PPSA99250", "PPSA99261", "PPSA99290", "PPSA99304", "PPSA99330", "PPSA99335", "PPSA99390", "CUSA00001", "PPSA9923",
+    const char *none[] = {"PPSA99200", "PPSA99201", "PPSA99202", "PPSA99304", "PPSA99330", "PPSA99335", "PPSA99390", "CUSA00001", "PPSA9923",
                           "PPSA99231X", "", NULL};
     for (size_t i = 0; i < sizeof(none) / sizeof(none[0]); i++)
         CHECK(!dc_ps5sx2_tid(none[i]) && !dc_ps5sx3_tid(none[i]), "%s is neither's", none[i] ? none[i] : "(null)");

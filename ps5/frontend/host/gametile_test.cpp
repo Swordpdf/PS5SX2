@@ -274,12 +274,31 @@ void TestText()
 	Check(RowEligible("/nfs/h/s/Game.iso", "Game.iso", ""), "RowEligible: an NFS share (2.41, helper 171q)");
 
 	// Tile ids.
-	for (int n = 99251; n <= 99260; n++)
-		Check(TileIdInRange("PPSA" + std::to_string(n)), "TileIdInRange PPSA" + std::to_string(n));
-	for (const char* bad : {"PPSA99250", "PPSA99261", "PPSA99230", "PPSA99231", "PPSA99203", "ppsa99251", "PPSA9925", "PPSA992510", "PPSA9925x", "", "99251"})
+	// 2.62 (helper 171r): 86 slots, in the helper's order (gametile.c kGameSlots).
+	std::vector<std::string> ids;
+	for (int s = 0; s < kTileCount; s++)
+	{
+		ids.push_back(TileIdOf(s));
+		Check(TileIdInRange(ids.back()), "TileIdInRange " + ids.back() + " (slot " + std::to_string(s) + ")");
+	}
+	std::vector<std::string> sorted = ids;
+	std::sort(sorted.begin(), sorted.end());
+	Check(kTileCount == 86 && std::unique(sorted.begin(), sorted.end()) == sorted.end(), "86 slots, no id twice");
+	int in_range = 0;
+	for (int n = 99000; n < 100000; n++)
+		in_range += TileIdInRange("PPSA" + std::to_string(n)) ? 1 : 0;
+	Eq(in_range, 86, "TileIdInRange holds exactly the 86 ids");
+	for (const char* bad : {"PPSA99230", "PPSA99231", "PPSA99238", "PPSA99203", "PPSA99299", "PPSA99200", "PPSA99202", "PPSA99303", "ppsa99251", "PPSA9925",
+		     "PPSA992510", "PPSA9925x", "", "99251"})
 		Check(!TileIdInRange(bad), std::string("TileIdInRange refuses [") + bad + "]");
 	Eq(TileIdOf(0), "PPSA99251", "TileIdOf(0)");
-	Eq(TileIdOf(9), "PPSA99260", "TileIdOf(9)");
+	Eq(TileIdOf(9), "PPSA99260", "TileIdOf(9): the ten of 2.12 keep their slots");
+	Eq(TileIdOf(10), "PPSA99261", "TileIdOf(10)");
+	Eq(TileIdOf(47), "PPSA99298", "TileIdOf(47)");
+	Eq(TileIdOf(48), "PPSA99239", "TileIdOf(48)");
+	Eq(TileIdOf(59), "PPSA99250", "TileIdOf(59)");
+	Eq(TileIdOf(60), "PPSA99204", "TileIdOf(60)");
+	Eq(TileIdOf(85), "PPSA99229", "TileIdOf(85)");
 }
 
 // ---- the request files --------------------------------------------------------------------------------------------------------------------------------------
@@ -533,12 +552,13 @@ void TestHelperFiles(const std::string& root)
 	Check(r.Refresh(sd, false, false) && r.exists && r.entries.empty(), "StateReader: an empty file is read: helper up, no tiles");
 	std::remove((sd + "/state.txt").c_str());
 	Check(r.Refresh(sd, false, false) && !r.exists && r.entries.empty(), "StateReader: the file removed: entries cleared");
-	// A huge file is read only up to 64 KB (the lines inside that are still understood).
+	// A huge file is read only up to kMaxFile (2.62: 256 KB, for 86 tiles; 64 KB before), the lines inside that still understood. 5000 lines are ~350 KB.
 	std::string big;
-	for (int i = 0; i < 2000; i++)
+	for (int i = 0; i < 5000; i++)
 		big += Line("PPSA99251", "/data/PCSX2/games/g" + std::to_string(i) + ".iso", "S", "Title number " + std::to_string(i), "ok");
 	Write(sd + "/state.txt", big);
-	Check(r.Refresh(sd, true, false) && r.entries.size() > 100 && r.entries.size() < 2000, "StateReader: reads at most 64 KB", std::to_string(r.entries.size()));
+	Check(big.size() > kMaxFile && r.Refresh(sd, true, false) && r.entries.size() > 2000 && r.entries.size() < 5000, "StateReader: reads at most 256 KB",
+		std::to_string(r.entries.size()));
 	// A folder or a pipe where state.txt goes is no state. (Opening a pipe for reading waits for a writer for ever: the shelf's menu thread would hang. The cross test of
 	// 2026-10-16 found it; the alarm turns a hang into a failed run.)
 	std::remove((sd + "/state.txt").c_str());
@@ -833,7 +853,7 @@ void TestTracker()
 		View v = s.Look();
 		Check(v.phase == Phase::NoHelper && v.can == Can::None && !v.busy, "no helper: phase 9, nothing to do");
 		Eq(ValueText(v), "No helper", "no helper: the value");
-		Check(HelpText(v, "x").find("171q") != std::string::npos && HelpText(v, "x").find("restart the console") != std::string::npos, "no helper: the help names the shipped helper and the restart that loads it (2.41)");
+		Check(HelpText(v, "x").find("171r") != std::string::npos && HelpText(v, "x").find("restart the console") != std::string::npos, "no helper: the help names the shipped helper and the restart that loads it (2.62)");
 		s.State(s.Ok());
 		v = s.Look();
 		Check(v.phase == Phase::NoHelper, "no helper: state.txt is not believed");
@@ -930,12 +950,12 @@ void TestTracker()
 		Eq(text(Phase::Installing), "The tile is built. It appears on the home screen about 30 seconds after you close PS5SX2: the console adds it only when no game is running, and PS5SX2 counts as one, also in the background.", "help: Installing");
 		Eq(text(Phase::On), "On the home screen. Cross takes it off again (it goes away about 30 seconds after you close PS5SX2). If the game runs from the tile, close it first.", "help: On");
 		Eq(text(Phase::Removing), "The tile is hidden now and is taken away about 30 seconds after you close PS5SX2.", "help: Removing");
-		Eq(text(Phase::NoAnswer), "The helper did not take the request within 15 seconds. Load the newest PS5SX2 Disc Helper (171g), then press Cross to try again.", "help: No answer");
+		Eq(text(Phase::NoAnswer), "The helper did not take the request within 15 seconds. Restart the console once so the app loads the helper that comes with it (171r), then press Cross to try again.", "help: No answer");
 		Eq(text(Phase::Stuck), "The helper took the request but the tile did not show up in time. Press Cross to try again; disctile.log (flag kp_log) says why.", "help: Stuck (add)");
-		Eq(text(Phase::NoHelper), "The helper that makes game tiles is not running yet. The app loads it at start; if it did not, or an older helper you loaded yourself is still running, restart the console once (the app then loads the helper that comes with it, 171q).", "help: No helper");
+		Eq(text(Phase::NoHelper), "The helper that makes game tiles is not running yet. The app loads it at start; if it did not, or an older helper you loaded yourself is still running, restart the console once (the app then loads the helper that comes with it, 171r).", "help: No helper");
 		Eq(text(Phase::Failed, false, false, "nogame"), "Failed: The helper cannot find the game file (is its drive connected?).", "help: Failed nogame");
 		Eq(text(Phase::Failed, false, false, "badpath"), "Failed: The helper cannot use this path (only files under /data, on a drive under /mnt, or on an NFS share with Helper 171q or newer: restart the console once so the new helper runs).", "help: Failed badpath");
-		Eq(text(Phase::Failed, false, false, "limit"), "Failed: All 10 game tiles are in use: take one off first.", "help: Failed limit");
+		Eq(text(Phase::Failed, false, false, "limit"), "Failed: All 86 game tiles are in use (10 with a helper older than 171r): take one off first.", "help: Failed limit");
 		Eq(text(Phase::Failed, false, false, "nospace"), "Failed: Not enough free space on /data (about 200 MB are needed).", "help: Failed nospace");
 		Eq(text(Phase::Failed, false, false, "build"), "Failed: Building the tile failed (the helper's log has the details).", "help: Failed build");
 		Eq(text(Phase::Failed, false, false, "disabled"), "Failed: Game tiles are switched off in the helper (flag gametile_off).", "help: Failed disabled");

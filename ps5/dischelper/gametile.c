@@ -21,14 +21,14 @@
  *                failed request, for 10 minutes): <tile id or ->TAB<path>TAB<serial>TAB<title>TAB<status>, status = installing | ok | removing | failed:<reason>
  *                (reasons: nogame, badpath, limit, nospace, build, disabled, busy, damaged). Lines with fewer than 5 fields are to be ignored by the reader.
  *   alive.txt    helper -> app, every 20 s: `<unix time> <pid> gametile 1`. A file older than a minute (or none): the helper that reads the requests is not running.
- * The tile's folder /data/homebrew/PPSA99251..PPSA99260 holds game-tile.txt: line 1 = the absolute game path (read by the app before its jailbreak, as
+ * The tile's folder /data/homebrew/<its id> (kGameSlots; 171r: 86 ids) holds game-tile.txt: line 1 = the absolute game path (read by the app before its jailbreak, as
  * /app0/disc-tile.txt is), then `serial=`, `title=`, `tile=`, `rev=`; and disc-tile.txt holding the single line `game` (so that the app's "am I a tile" tests are true).
  *
  * Everything here obeys kp_quiet() (no file, database, ShadowMount+ or notification access while the console shuts down or rests), runs its heavy steps on
  * threads of its own (one build at a time, never while a disc tile is being made), and uses SQLite from the main loop only (the library is built THREADSAFE=0).
  * Copyright (C) 2026 swordpdf; SPDX-License-Identifier: GPL-3.0-or-later */
 
-#define GT_N        10
+#define GT_N        86 /* 171r (2.62; owner: "remove the limit of the tiles", GitHub #112): every free id of PS5SX2's block (kGameSlots); 10 until 171q */
 #define GT_LOAD(x)     __atomic_load_n(&(x), __ATOMIC_ACQUIRE)
 #define GT_STORE(x, v) __atomic_store_n(&(x), (v), __ATOMIC_RELEASE)
 #define GT_PATH     512
@@ -54,9 +54,22 @@
 #endif
 
 /* PPSA99251..PPSA99260: apart from the disc tiles' PPSA99231..38 and the Reload tile's PPSA99230, from PS5SX2's PPSA99203, and from PPSA99299 (the id smp_busy()
- * asks ShadowMount+ about). The ids are reserved for this payload: a folder in this range that has no game-tile.txt is somebody else's and is never touched. */
-static const char *const kGameSlots[GT_N] = {"PPSA99251", "PPSA99252", "PPSA99253", "PPSA99254", "PPSA99255",
-                                             "PPSA99256", "PPSA99257", "PPSA99258", "PPSA99259", "PPSA99260"};
+ * asks ShadowMount+ about). The ids are reserved for this payload: a folder in this range that has no game-tile.txt is somebody else's and is never touched.
+ * 171r: and every other id of PS5SX2's block that nothing uses (PPSA99200..02 are another port's): 99261..99298, 99239..99250, 99204..99229, in that order after
+ * the ten of 171g, whose slot numbers (and content ids) stay what they were. The app's copy of this order is fe_gametile.h's TileNumber(). */
+static const char *const kGameSlots[GT_N] = {
+    "PPSA99251", "PPSA99252", "PPSA99253", "PPSA99254", "PPSA99255", "PPSA99256", "PPSA99257", "PPSA99258",
+    "PPSA99259", "PPSA99260", "PPSA99261", "PPSA99262", "PPSA99263", "PPSA99264", "PPSA99265", "PPSA99266",
+    "PPSA99267", "PPSA99268", "PPSA99269", "PPSA99270", "PPSA99271", "PPSA99272", "PPSA99273", "PPSA99274",
+    "PPSA99275", "PPSA99276", "PPSA99277", "PPSA99278", "PPSA99279", "PPSA99280", "PPSA99281", "PPSA99282",
+    "PPSA99283", "PPSA99284", "PPSA99285", "PPSA99286", "PPSA99287", "PPSA99288", "PPSA99289", "PPSA99290",
+    "PPSA99291", "PPSA99292", "PPSA99293", "PPSA99294", "PPSA99295", "PPSA99296", "PPSA99297", "PPSA99298",
+    "PPSA99239", "PPSA99240", "PPSA99241", "PPSA99242", "PPSA99243", "PPSA99244", "PPSA99245", "PPSA99246",
+    "PPSA99247", "PPSA99248", "PPSA99249", "PPSA99250", "PPSA99204", "PPSA99205", "PPSA99206", "PPSA99207",
+    "PPSA99208", "PPSA99209", "PPSA99210", "PPSA99211", "PPSA99212", "PPSA99213", "PPSA99214", "PPSA99215",
+    "PPSA99216", "PPSA99217", "PPSA99218", "PPSA99219", "PPSA99220", "PPSA99221", "PPSA99222", "PPSA99223",
+    "PPSA99224", "PPSA99225", "PPSA99226", "PPSA99227", "PPSA99228", "PPSA99229",
+};
 
 enum { GT_FREE = 0, GT_BUILDING, GT_INSTALLING, GT_OK, GT_REMOVING, GT_FOREIGN };
 enum { GT_JOB_BUILD = 1, GT_JOB_REFRESH = 2, GT_JOB_REMOVE = 3 };

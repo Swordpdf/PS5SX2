@@ -79,18 +79,25 @@ for f in sgdb_art.cpp fe_https.cpp fe_https_ps5.cpp fe_https.h fe_https_roots.in
 for f in kp.c kp.h; do sed 's/\r$//' "$HERE/$f" > $f; done
 # 171g: the game tiles' title IDs go into the BUILT-IN list of the copy of jb.c (the jailbreak watcher gives them root like the disc tiles'; gametile.c also appends them to
 # /data/whitelist.txt as a second route). Independent of KP; exact text: the build stops when the anchor is not there exactly once.
+# 171r (2.62): all of gametile.c's kGameSlots (86 ids), read from the build folder's copy of gametile.c, so the list and the slots cannot drift apart.
 python3 - <<'PYEOF'
+import re
+g = open("gametile.c").read()
+m = re.search(r"kGameSlots\[GT_N\]\s*=\s*\{(.*?)\};", g, re.S)
+assert m, "gametile.c: no kGameSlots table"
+ids = re.findall(r'"(PPSA992\d\d)"', m.group(1))
+assert len(ids) == 86 and len(set(ids)) == 86, ("gametile.c: kGameSlots is not 86 different ids", len(ids), len(set(ids)))
 anchor = '"PPSA99235", "PPSA99236", "PPSA99237", "PPSA99238",'
-add = ('\n    /* the game tiles\' slots (gametile.c, helper 171g) */\n'
-       '    "PPSA99251", "PPSA99252", "PPSA99253", "PPSA99254", "PPSA99255",\n'
-       '    "PPSA99256", "PPSA99257", "PPSA99258", "PPSA99259", "PPSA99260",')
+rows = ["    " + ", ".join('"%s"' % i for i in ids[k:k + 6]) + "," for k in range(0, len(ids), 6)]
+add = "\n    /* the game tiles' slots (gametile.c kGameSlots, helper 171r: 86) */\n" + "\n".join(rows)
 t = open("jb.c").read()
 assert t.count(anchor) == 1, ("jb.c: the built-in title list is not the one the game-tile patch expects", t.count(anchor))
 assert "PPSA99251" not in t, "jb.c already names the game tiles"
 t = t.replace(anchor, anchor + add)
-assert all(t.count('"PPSA992%d"' % n) == 1 for n in range(51, 61)), "jb.c: the ten game-tile IDs are not there exactly once each"
+assert all(t.count('"%s"' % i) == 1 for i in ids), "jb.c: the game-tile IDs are not there exactly once each"
 open("jb.c", "w").write(t)
-print("game-tile IDs PPSA99251..PPSA99260 added to the built-in list of jb.c")
+open("gametile-ids.txt", "w").write("\n".join(ids) + "\n")
+print("game-tile IDs added to the built-in list of jb.c: %d (%s .. %s)" % (len(ids), ids[0], ids[-1]))
 PYEOF
 [ $? = 0 ] || { echo "BUILD FAILED: the jb.c game-tile patch"; exit 1; }
 if [ "$KP" = 1 ]; then # the host's two polling threads go quiet while the console shuts down (exact-text patches of the copies: the build stops when a file is not the one expected)
@@ -145,7 +152,7 @@ fi
 #  (a) its undefined dynamic symbols are exactly those of the 171f ELF (imports-171f.txt, made with this script's llvm-nm from the shipped 171f ELF): the payload loader of the
 #      console resolves every one of them against its libraries, and one it does not find stops the WHOLE helper, the disc tiles with it. IMPORTS_BASELINE=none: no comparison
 #      (a deliberate new import); a developer variant (HELPER_LOGS=1, KP=0) that differs on purpose is built that way too.
-#  (b) the ten game-tile IDs are in the built-in title list of jb.o, and the first and the last are in the ELF.
+#  (b) the game-tile IDs (171r: all 86 of gametile.c's kGameSlots) are in the built-in title list of jb.o and in the ELF.
 IMPORTS_BASELINE=${IMPORTS_BASELINE:-$HERE/imports-171f.txt}
 if [ "$IMPORTS_BASELINE" != none ]; then
   [ -f "$IMPORTS_BASELINE" ] || { echo "BUILD FAILED: $IMPORTS_BASELINE (the import list of the 171f ELF) is missing"; rm -f PS5SXHelper.elf; exit 1; }
@@ -153,12 +160,12 @@ if [ "$IMPORTS_BASELINE" != none ]; then
   cmp -s <(imports_now) "$IMPORTS_BASELINE" || { echo "BUILD FAILED: the undefined dynamic symbols differ from the 171f ELF's ($IMPORTS_BASELINE):"; diff "$IMPORTS_BASELINE" <(imports_now) | head -20; rm -f PS5SXHelper.elf; exit 1; }
   echo "gate: the undefined dynamic symbols are the 171f ELF's ($(wc -l < "$IMPORTS_BASELINE") lines)"
 fi
-for n in 51 52 53 54 55 56 57 58 59 60; do
-  strings -a obj/jb.o | grep -q -F "PPSA992$n" || { echo "BUILD FAILED: PPSA992$n is not in the built-in list of jb.o"; rm -f PS5SXHelper.elf; exit 1; }
-done
-for n in 51 60; do
-  strings -a PS5SXHelper.elf | grep -q -F "PPSA992$n" || { echo "BUILD FAILED: PPSA992$n is not in the ELF"; rm -f PS5SXHelper.elf; exit 1; }
-done
-echo "gate: PPSA99251..PPSA99260 are in jb.o's built-in list and in the ELF"
+jb_strings=$(strings -a obj/jb.o)
+elf_strings=$(strings -a PS5SXHelper.elf)
+while IFS= read -r id; do # 171r: every one of gametile.c's 86 ids (gametile-ids.txt, written by the jb.c patch above)
+  grep -q -F "$id" <<<"$jb_strings" || { echo "BUILD FAILED: $id is not in the built-in list of jb.o"; rm -f PS5SXHelper.elf; exit 1; }
+  grep -q -F "$id" <<<"$elf_strings" || { echo "BUILD FAILED: $id is not in the ELF"; rm -f PS5SXHelper.elf; exit 1; }
+done < gametile-ids.txt
+echo "gate: the $(wc -l < gametile-ids.txt) game-tile IDs are in jb.o's built-in list and in the ELF"
 ls -la PS5SXHelper.elf && sha256sum PS5SXHelper.elf && cp PS5SXHelper.elf "$HERE/$OUT"
-echo "built $OUT: helper 171p (stale-sandbox clean-up: no mount taken off by the no-mount helper and never PS5SX2's own; the other helper only after 60 s busy; DiscSpeed8 pin quiet at shutdown and rest), on top of 171m (the Reload tile switched from PS5SX2's settings, its flag looked at while running; DiscSpeed8 shell patch fw 11.40 only unless flag disc_speed8_anyfw, detach checked; a Reload tile removed by the person stays removed; next to the PS5SX3 helper: non-PS2 discs yielded, flag disc_noyield; DiscSpeed8 8x shell patch + 60 s drive pin for PS2 discs, flag disc_nospeed8), game tiles ON by default (flag gametile_off switches off), log files $([ "$HELPER_LOGS" = 1 ] && echo ON || echo "off (flag kp_log)"), jb/mount patches $([ "$KP" = 1 ] && echo ON || echo off), symbols $([ "$STRIP" = 1 ] && echo stripped || echo kept)"
+echo "built $OUT: helper 171r (86 game tiles; 171q: game tiles for NFS shares), on top of 171p (stale-sandbox clean-up: no mount taken off by the no-mount helper and never PS5SX2's own; the other helper only after 60 s busy; DiscSpeed8 pin quiet at shutdown and rest), on top of 171m (the Reload tile switched from PS5SX2's settings, its flag looked at while running; DiscSpeed8 shell patch fw 11.40 only unless flag disc_speed8_anyfw, detach checked; a Reload tile removed by the person stays removed; next to the PS5SX3 helper: non-PS2 discs yielded, flag disc_noyield; DiscSpeed8 8x shell patch + 60 s drive pin for PS2 discs, flag disc_nospeed8), game tiles ON by default (flag gametile_off switches off), log files $([ "$HELPER_LOGS" = 1 ] && echo ON || echo "off (flag kp_log)"), jb/mount patches $([ "$KP" = 1 ] && echo ON || echo off), symbols $([ "$STRIP" = 1 ] && echo stripped || echo kept)"

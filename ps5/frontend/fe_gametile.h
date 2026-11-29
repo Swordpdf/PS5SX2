@@ -5,7 +5,7 @@
 // the tile's own start (coreorbis/main-boot.cpp) and the PC tests (host/gametile_test.cpp) cannot drift apart. The other half is the PS5SX2 Disc Helper
 // (tile6/gametile.c); what the two sides write and read, byte for byte, is plans/gametiles_contract.md (its sections 2 to 9 are what is below).
 //
-// In short: the helper makes a COPY of PS5SX2's own app under a title ID of PPSA99251..PPSA99260, registers it through ShadowMount+ and tells the shelf what
+// In short: the helper makes a COPY of PS5SX2's own app under a title ID of its own (2.62: 86 of them, kTileCount), registers it through ShadowMount+ and tells the shelf what
 // it is doing through two small files in /data/PCSX2/tiles/ (alive.txt, state.txt). The shelf asks with ONE FILE PER PRESS (request-<ms>-<n>.txt, made as
 // .tmp and renamed in) and never opens one that is there. A pressed tile starts PS5SX2 from the copy, which reads /app0/game-tile.txt (ParseMarker) and
 // starts exactly that game with no shelf. Game tiles are ON by default; the flag file flags/gametile_off switches them off (fe_ps5.cpp clears AppConfig::tiles_dir then).
@@ -53,11 +53,18 @@ inline constexpr size_t kMaxPath = 511;    // bytes, after the normalizing
 inline constexpr size_t kMaxTitle = 120;   // bytes sent (the helper cuts at 127)
 inline constexpr size_t kMaxSerial = 15;   // characters; a longer serial is not sent
 inline constexpr size_t kMaxCover = 299;   // bytes of the cover's path
-inline constexpr size_t kMaxFile = 65536;  // state.txt is read up to this
+inline constexpr size_t kMaxFile = 262144; // state.txt is read up to this (2.62: 86 tiles of up to ~700 bytes a line, and the failures)
 inline constexpr size_t kMarkerMax = 1599; // game-tile.txt is read up to this (main-boot.cpp's buffer is 1600)
 
-inline constexpr int kFirstTile = 99251; // PPSA99251 .. PPSA99260: the ten game tiles
-inline constexpr int kLastTile = 99260;
+// 2.62 (AI-assisted; owner: "remove the limit of the tiles (you can only add 10 now)", GitHub #112; helper 171r): 86 game tiles, every
+// title ID of PS5SX2's own block PPSA99203..99299 that nothing else uses (99203 the app, 99230 the Reload tile, 99231-38 the disc tiles,
+// 99299 the helper's ShadowMount+ probe; 99200-02 are another port's). Slot order, the helper's kGameSlots: the ten of 2.12 first
+// (PPSA99251..99260, so the tiles made before keep their slots), then 99261..99298, 99239..99250 and 99204..99229.
+inline constexpr int kTileCount = 86;
+inline constexpr int TileNumber(int slot)
+{
+	return slot < 48 ? 99251 + slot : slot < 60 ? 99239 + (slot - 48) : 99204 + (slot - 60);
+}
 
 // ---- text: paths, serials, titles, cover paths ------------------------------------------------------------------------------------------------------
 
@@ -237,7 +244,7 @@ inline bool CoverFileOk(const std::string& cover)
 	return stat(cover.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0;
 }
 
-// "PPSA99251" .. "PPSA99260" (the id of a slot).
+// The id of a game tile's slot: PPSA99204..99229 or PPSA99239..99298 (kTileCount of them, TileNumber).
 inline bool TileIdInRange(const std::string& id)
 {
 	if (id.size() != 9 || id.compare(0, 4, "PPSA") != 0)
@@ -246,12 +253,12 @@ inline bool TileIdInRange(const std::string& id)
 		if (id[i] < '0' || id[i] > '9')
 			return false;
 	const int n = std::atoi(id.c_str() + 4);
-	return n >= kFirstTile && n <= kLastTile;
+	return (n >= 99204 && n <= 99229) || (n >= 99239 && n <= 99298);
 }
 
 inline std::string TileIdOf(int slot)
 {
-	return "PPSA" + std::to_string(kFirstTile + slot);
+	return "PPSA" + std::to_string(TileNumber(slot));
 }
 
 // ---- the request files: one file per press (contract 4.1) -----------------------------------------------------------------------------------------------
@@ -1032,7 +1039,7 @@ inline std::string ReasonText(const std::string& reason)
 	if (reason == "badpath")
 		return "The helper cannot use this path (only files under /data, on a drive under /mnt, or on an NFS share with Helper 171q or newer: restart the console once so the new helper runs).";
 	if (reason == "limit")
-		return "All 10 game tiles are in use: take one off first.";
+		return "All 86 game tiles are in use (10 with a helper older than 171r): take one off first.";
 	if (reason == "nospace")
 		return "Not enough free space on /data (about 200 MB are needed).";
 	if (reason == "build")
@@ -1076,13 +1083,13 @@ inline std::string HelpText(const View& v, const std::string& title, bool own_ti
 		case Phase::Removing:
 			return "The tile is hidden now and is taken away about 30 seconds after you close PS5SX2.";
 		case Phase::NoAnswer:
-			return "The helper did not take the request within 15 seconds. Load the newest PS5SX2 Disc Helper (171g), then press Cross to try again.";
+			return "The helper did not take the request within 15 seconds. Restart the console once so the app loads the helper that comes with it (171r), then press Cross to try again.";
 		case Phase::Stuck:
 			if (v.ask_remove)
 				return "The tile is still on the home screen. If the game runs from it, close it first, then try again.";
 			return "The helper took the request but the tile did not show up in time. Press Cross to try again; disctile.log (flag kp_log) says why.";
 		case Phase::NoHelper:
-			return "The helper that makes game tiles is not running yet. The app loads it at start; if it did not, or an older helper you loaded yourself is still running, restart the console once (the app then loads the helper that comes with it, 171q).";
+			return "The helper that makes game tiles is not running yet. The app loads it at start; if it did not, or an older helper you loaded yourself is still running, restart the console once (the app then loads the helper that comes with it, 171r).";
 	}
 	return {};
 }
@@ -1174,7 +1181,7 @@ inline bool CheckLaunchPath(const std::string& path, std::string* why, bool (*is
 }
 
 // The folder this process was started from (its tile): /data/homebrew/<id> with the same game-tile.txt as /app0 showed before the jailbreak (`seen`: its inode,
-// size and time) or the same first line. The id from tile= is the one candidate when it is in the range; otherwise the ten ids of the range. Exactly one folder
+// size and time) or the same first line. The id from tile= is the one candidate when it is in the range; otherwise every id of the range (2.62: 86). Exactly one folder
 // must count; two or none give "" (never guessed).
 inline std::string FindOwnTileDir(const std::string& root, const Marker& m, const struct stat& seen)
 {
@@ -1182,7 +1189,7 @@ inline std::string FindOwnTileDir(const std::string& root, const Marker& m, cons
 	if (TileIdInRange(m.tile_id))
 		candidates.push_back(m.tile_id);
 	else
-		for (int s = 0; s < kLastTile - kFirstTile + 1; s++)
+		for (int s = 0; s < kTileCount; s++)
 			candidates.push_back(TileIdOf(s));
 	int hits = 0;
 	std::string found;

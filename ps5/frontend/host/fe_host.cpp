@@ -590,9 +590,9 @@ struct FakeHelper
 	}
 	void Build(const std::string& path, const std::string& serial, const std::string& title)
 	{
-		for (int s = 51; s <= 60; s++)
+		for (int s = 0; s < fe::gametile::kTileCount; s++) // 2.62: the helper's 86 slots in its order (helper 171r)
 		{
-			const std::string id = "PPSA992" + std::to_string(s);
+			const std::string id = fe::gametile::TileIdOf(s);
 			if (!Find(id))
 			{
 				tiles.push_back({id, path, serial, title, "installing", now});
