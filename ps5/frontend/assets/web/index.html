@@ -439,6 +439,10 @@ const GROUPS = [
       options: [["0","Off"],["1","Mild"],["2","Moderate"],["3","Max"]] },
     { key: "EmuCore/Speedhacks/vuThread", label: "MTVU (VU1 on its own thread)", type: "toggle", def: "false", restart: true, later: "MTVU",
       short: "MTVU %" },
+    // GitHub #122 (AI-assisted): main-boot.cpp reads gs.ini, then the game's file. Needs proper testing on the console.
+    { key: "PS5SX2/ThreadLayout", label: "Thread layout", type: "seg", def: "auto", short: "Threads %", restart: true,
+      options: [["auto","Auto"],["off","Off"]],
+      hint: "With the RADV driver: Auto keeps the EE, GS and VU threads each on its own core, all in the first group of four cores, and the driver's recording thread on core 0 (faster in most games). Off lets the system place them. A live.ini pin key still wins. Takes effect when the game starts." },
     // 2.41 (#44): the round modes (Pcsx2Config.cpp CpuOptions::LoadSave).
     { key: "EmuCore/CPU/FPU.Roundmode", label: "EE rounding", type: "seg", def: "3", cols: 4, restart: true, short: "EE round %",
       options: [["0","Nearest"],["1","Negative"],["2","Positive"],["3","Chop"]],
