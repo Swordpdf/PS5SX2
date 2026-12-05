@@ -520,7 +520,7 @@ const std::vector<OptionGroup>& OptionGroups()
 				Seg("PS5SX2/ThreadLayout", "Thread layout", "auto", "Threads %", {{"auto", "Auto"}, {"off", "Off"}},
 					"With the RADV driver: Auto keeps the EE, GS and VU threads each on its own core, all in the first group of four cores, "
 					"and the driver's recording thread on core 0 (faster in most games). Off lets the system place them. A live.ini pin key "
-					"still wins. Takes effect when the game starts.",
+					"still wins. Ratchet & Clank keeps its own layout either way.",
 					true),
 				// 2.41 (AI-assisted; GitHub #44): the round modes PCSX2's advanced settings have (Pcsx2Config.cpp CpuOptions::LoadSave).
 				Seg("EmuCore/CPU/FPU.Roundmode", "EE rounding", "3", "EE round %", {{"0", "Nearest"}, {"1", "Negative"}, {"2", "Positive"}, {"3", "Chop"}}, "How the EE's FPU rounds its sums. Chop is PCSX2's default; change it only when a game's guide says so (wrong colours, cars or characters drawn white, physics that drift). The game list's own fix for a game, when it has one, comes first.", true),
