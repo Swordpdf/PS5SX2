@@ -514,6 +514,14 @@ const std::vector<OptionGroup>& OptionGroups()
 					"Above 100% can smooth out slowdown the PS2 had; some games dislike it."),
 				Seg("EmuCore/Speedhacks/EECycleSkip", "EE cycle skip", "0", "Cycle skip %", {{"0", "Off"}, {"1", "Mild"}, {"2", "Moderate"}, {"3", "Max"}}),
 				Toggle("EmuCore/Speedhacks/vuThread", "MTVU (VU1 on its own thread)", "false", "MTVU %", "", true),
+				// GitHub #122 (AI-assisted): PS5SX2/ThreadLayout on the sheet, so a game's own file can set it (main-boot.cpp reads gs.ini
+				// and then the game's file when the game starts; a three-CPU layout typed into the file still works). Needs proper
+				// testing on the console.
+				Seg("PS5SX2/ThreadLayout", "Thread layout", "auto", "Threads %", {{"auto", "Auto"}, {"off", "Off"}},
+					"With the RADV driver: Auto keeps the EE, GS and VU threads each on its own core, all in the first group of four cores, "
+					"and the driver's recording thread on core 0 (faster in most games). Off lets the system place them. A live.ini pin key "
+					"still wins. Ratchet & Clank keeps its own layout either way.",
+					true),
 				// 2.41 (AI-assisted; GitHub #44): the round modes PCSX2's advanced settings have (Pcsx2Config.cpp CpuOptions::LoadSave).
 				Seg("EmuCore/CPU/FPU.Roundmode", "EE rounding", "3", "EE round %", {{"0", "Nearest"}, {"1", "Negative"}, {"2", "Positive"}, {"3", "Chop"}}, "How the EE's FPU rounds its sums. Chop is PCSX2's default; change it only when a game's guide says so (wrong colours, cars or characters drawn white, physics that drift). The game list's own fix for a game, when it has one, comes first.", true),
 				Seg("EmuCore/CPU/VU0.Roundmode", "VU0 rounding", "3", "VU0 round %", {{"0", "Nearest"}, {"1", "Negative"}, {"2", "Positive"}, {"3", "Chop"}}, "How the VU0 rounds its sums. Chop is PCSX2's default; change it only when a game's guide says so (wrong colours, cars or characters drawn white, physics that drift). The game list's own fix for a game, when it has one, comes first.", true),
