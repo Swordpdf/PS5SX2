@@ -422,6 +422,57 @@ int main()
 		}
 	}
 
+	// ---- Buzz! buzzers (054c:0002 wired, 054c:1000 dongle): known by their IDs, 5-byte report, 20 buttons
+	{
+		CHECK(BuzzFormat(0x054C, 0x0002) == Format::Buzz);
+		CHECK(BuzzFormat(0x054C, 0x1000) == Format::Buzz);
+		CHECK(BuzzFormat(0x054C, 0x0CE6) == Format::None);
+		CHECK(!SystemOwned(0x054C, 0x0002)); // not left alone as one of the system's controllers
+		CHECK(!SystemOwned(0x054C, 0x1000));
+		CHECK(SystemOwned(0x054C, 0x0CE6));  // the DualSense still is
+		// OrbisBuzzMap.h's order: red 0, blue 1, orange 2, green 3, yellow 4 (bit = player * 5 + color)
+		const uint8_t none[5] = {0x7F, 0x7F, 0x00, 0x00, 0xF0};
+		const uint8_t p1red[5] = {0x7F, 0x7F, 0x01, 0x00, 0xF0};
+		const uint8_t p1blue[5] = {0x7F, 0x7F, 0x10, 0x00, 0xF0};
+		const uint8_t p1yellow[5] = {0x7F, 0x7F, 0x02, 0x00, 0xF0};
+		const uint8_t p2red[5] = {0x7F, 0x7F, 0x20, 0x00, 0xF0};
+		const uint8_t p2orange[5] = {0x7F, 0x7F, 0x00, 0x01, 0xF0}; // player 2's orange is byte 3 bit 0
+		const uint8_t p4blue[5] = {0x7F, 0x7F, 0x00, 0x00, 0xF8};  // player 4's blue is byte 4 bit 3
+		Common c;
+		CHECK(DecodeBuzz(none, 5, c) && c.buzz == 0);
+		CHECK(DecodeBuzz(p1red, 5, c) && c.buzz == (1u << 0));
+		CHECK(DecodeBuzz(p1blue, 5, c) && c.buzz == (1u << 1));
+		CHECK(DecodeBuzz(p1yellow, 5, c) && c.buzz == (1u << 4));
+		CHECK(DecodeBuzz(p2red, 5, c) && c.buzz == (1u << 5));
+		CHECK(DecodeBuzz(p2orange, 5, c) && c.buzz == (1u << 7));
+		CHECK(DecodeBuzz(p4blue, 5, c) && c.buzz == (1u << 16));
+		CHECK(!DecodeBuzz(none, 4, c)); // too short
+		CHECK(ToPad(c).buzz == c.buzz);
+
+		// Reports captured from the real set (054c:1000, product "Buzz") with hidapi on Windows: the idle report is 00 00 00 00 f0,
+		// bytes 0 and 1 stay 0, the high nibble of byte 4 stays set. The order of the buttons is red, yellow, green, orange, blue;
+		// the players come in bit groups 0 to 3 (the order of the cables is whatever the user calls them).
+		const uint8_t idle[5] = {0x00, 0x00, 0x00, 0x00, 0xF0};
+		CHECK(DecodeBuzz(idle, 5, c) && c.buzz == 0);
+		struct Cap { uint8_t r[5]; uint32_t expect; };
+		// expected: bit = player * 5 + color in OrbisBuzzMap.h's order (red 0, blue 1, orange 2, green 3, yellow 4)
+		static const Cap caps[] = {
+			{{0, 0, 0x01, 0x00, 0xF0}, 1u << 0},  {{0, 0, 0x02, 0x00, 0xF0}, 1u << 4},  {{0, 0, 0x04, 0x00, 0xF0}, 1u << 3},
+			{{0, 0, 0x08, 0x00, 0xF0}, 1u << 2},  {{0, 0, 0x10, 0x00, 0xF0}, 1u << 1},
+			{{0, 0, 0x20, 0x00, 0xF0}, 1u << 5},  {{0, 0, 0x40, 0x00, 0xF0}, 1u << 9},  {{0, 0, 0x80, 0x00, 0xF0}, 1u << 8},
+			{{0, 0, 0x00, 0x01, 0xF0}, 1u << 7},  {{0, 0, 0x00, 0x02, 0xF0}, 1u << 6},
+			{{0, 0, 0x00, 0x04, 0xF0}, 1u << 10}, {{0, 0, 0x00, 0x08, 0xF0}, 1u << 14}, {{0, 0, 0x00, 0x10, 0xF0}, 1u << 13},
+			{{0, 0, 0x00, 0x20, 0xF0}, 1u << 12}, {{0, 0, 0x00, 0x40, 0xF0}, 1u << 11},
+			{{0, 0, 0x00, 0x80, 0xF0}, 1u << 15}, {{0, 0, 0x00, 0x00, 0xF1}, 1u << 19}, {{0, 0, 0x00, 0x00, 0xF2}, 1u << 18},
+			{{0, 0, 0x00, 0x00, 0xF4}, 1u << 17}, {{0, 0, 0x00, 0x00, 0xF8}, 1u << 16},
+		};
+		for (const Cap& k : caps)
+			CHECK(DecodeBuzz(k.r, 5, c) && c.buzz == k.expect);
+		// two buttons at once: player 1 red and player 3 orange
+		const uint8_t two[5] = {0, 0, 0x01, 0x20, 0xF0};
+		CHECK(DecodeBuzz(two, 5, c) && c.buzz == ((1u << 0) | (1u << 12)));
+	}
+
 	if (s_failures)
 	{
 		printf("FAIL: %d of %d checks failed (USB pads)\n", s_failures, s_checks);

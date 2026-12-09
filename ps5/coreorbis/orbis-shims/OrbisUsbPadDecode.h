@@ -244,6 +244,7 @@ namespace orbis_usbpad
 		uint8_t lx = 128, ly = 128, rx = 128, ry = 128;
 		uint8_t l2 = 0, r2 = 0; // analog triggers where the device has them (else from the buttons)
 		bool tilt = false;      // XInput guitars: the right stick's Y past half
+		uint32_t buzz = 0;      // Buzz! buzzers (Format::Buzz): 4 players x 5 buttons, in OrbisBuzzMap.h's order (player * 5 + color)
 	};
 
 	enum class Format : uint8_t
@@ -255,6 +256,7 @@ namespace orbis_usbpad
 		XInput,   // Xbox 360 wired protocol (vendor class 0xff, subclass 0x5d)
 		Rb4Ps5,   // 323: a Rock Band 4 guitar for PS5 (PDP Riffmaster, CRKD Gibson SG): DualSense-shaped report 1
 		Rb4Ps4,   // 323: a Rock Band 4 guitar for PS4 (Riffmaster, Gibson SG, Stratocaster, Jaguar): DualShock 4-shaped report 1
+		Buzz,     // Buzz! buzzers (wired 054c:0002, wireless dongle 054c:1000): 5-byte report, 20 buttons in bytes 2 to 4
 	};
 
 	inline const char* FormatName(Format f)
@@ -267,6 +269,7 @@ namespace orbis_usbpad
 			case Format::XInput: return "XInput";
 			case Format::Rb4Ps5: return "Rock Band 4 guitar (PS5)";
 			case Format::Rb4Ps4: return "Rock Band 4 guitar (PS4)";
+			case Format::Buzz: return "Buzz! buzzers";
 			default: return "none";
 		}
 	}
@@ -545,13 +548,38 @@ namespace orbis_usbpad
 		return Format::None;
 	}
 
+	// Buzz! buzzers by their USB IDs: Sony's VID with PID 0002 (the wired set of four, Logitech-made) and 1000 (the wireless
+	// dongle; Linux's hid-ids.h: USB_DEVICE_ID_SONY_BUZZ_CONTROLLER / _WIRELESS_BUZZ_CONTROLLER). Not PS4/PS5 controllers, so
+	// SystemOwned lets them through.
+	inline Format BuzzFormat(uint16_t vid, uint16_t pid)
+	{
+		return (vid == 0x054C && (pid == 0x0002 || pid == 0x1000)) ? Format::Buzz : Format::None;
+	}
+
+	// A Buzz! report: byte 0 and 1 are the (unused) analog axes, bytes 2 to 4 hold 20 buttons, active high, 5 a player in the
+	// order red, yellow, green, orange, blue (player 1 starts at byte 2 bit 0; player 4's blue is byte 4 bit 3). Out: bit
+	// player * 5 + color in OrbisBuzzMap.h's order (red, blue, orange, green, yellow).
+	inline bool DecodeBuzz(const uint8_t* r, size_t n, Common& c)
+	{
+		if (n < 5)
+			return false;
+		const uint32_t raw = r[2] | (static_cast<uint32_t>(r[3]) << 8) | (static_cast<uint32_t>(r[4]) << 16);
+		static const uint8_t to_app[5] = {0 /*red*/, 4 /*yellow*/, 3 /*green*/, 2 /*orange*/, 1 /*blue*/};
+		uint32_t out = 0;
+		for (int k = 0; k < 20; k++)
+			if (raw & (1u << k))
+				out |= 1u << ((k / 5) * 5 + to_app[k % 5]);
+		c.buzz = out;
+		return true;
+	}
+
 	// Sony's PS4 and PS5 controllers and accessories are the system's: ScePad already reads them, and taking their
 	// interface away would take the controller from the whole console. The DualShock 3 (0268) is not a PS5 controller.
 	inline bool SystemOwned(uint16_t vid, uint16_t pid)
 	{
 		if (vid != 0x054C)
 			return false;
-		return pid != 0x0268;
+		return pid != 0x0268 && BuzzFormat(vid, pid) == Format::None;
 	}
 
 	inline bool ContainsNoCase(const std::string& s, const char* what)
@@ -590,6 +618,7 @@ namespace orbis_usbpad
 		uint32_t buttons = 0;
 		uint8_t l2 = 0, r2 = 0;
 		uint8_t lx = 128, ly = 128, rx = 128, ry = 128;
+		uint32_t buzz = 0; // Format::Buzz: see Common::buzz
 	};
 
 	inline uint32_t HatBits(uint8_t hat)
@@ -631,6 +660,7 @@ namespace orbis_usbpad
 		p.ly = c.ly;
 		p.rx = c.rx;
 		p.ry = c.ry;
+		p.buzz = c.buzz;
 		return p;
 	}
 
