@@ -2,7 +2,7 @@
 #pragma once
 
 #define INSTALLER_NAME "PS5SX2 Installer"
-#define INSTALLER_VERSION "1.4"
+#define INSTALLER_VERSION "1.6" /* 2.63: firmware up to 14.42 (ps5/payload-sdk). The releases called 1.4's last build 1.5; the numbers agree again */
 #define INSTALLER_UA "PS5SX2-Installer/" INSTALLER_VERSION
 
 /* The no-log build (make ps5 NOLOG=1): installs and leaves, with no logger in it. */

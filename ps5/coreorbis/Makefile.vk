@@ -30,6 +30,16 @@ CXX := $(PS5_PAYLOAD_SDK)/bin/prospero-clang++
 CC  := $(PS5_PAYLOAD_SDK)/bin/prospero-clang
 export PS5_PAYLOAD_SDK
 
+# 2.63 (AI-assisted; owner: "make it compatible with latest firmware by using the latest payload sdk"): the payload ELFs inside the eboot
+# (notify-relay, ime-relay, tex-writer, relaunch) carry the SDK's start-up code, which quits on a firmware it doesn't know: sdk285's stops at
+# 13.60. They are built with the SDK of ps5/payload-sdk (up to 14.42) and checked. The app's own code has none of it and stays on sdk285.
+PS5_PAYLOAD_SDK_ELF ?= $(PS5SX2_DEPS)/payload-sdk
+ifeq ($(wildcard $(PS5_PAYLOAD_SDK_ELF)/PS5SX2-firmwares.txt),)
+$(error no payload SDK at "$(PS5_PAYLOAD_SDK_ELF)": make it with ps5/payload-sdk/build-payload-sdk.sh, see its README.md)
+endif
+ELF_CC := $(PS5_PAYLOAD_SDK_ELF)/bin/prospero-clang
+ELF_CRT := $(PS5_PAYLOAD_SDK_ELF)/target/lib/crt1.o
+
 # vk-285-91: -mno-vzeroupper. The GS thread's profiles had 5-7% of their samples right after a VZEROUPPER;
 # Zen 2 has no SSE/AVX transition penalty for it to avoid (the upper halves are renamed apart), and leaving
 # it out changes no results (the ABI doesn't keep the upper halves across calls). main-boot [vzubench]
@@ -579,10 +589,11 @@ $(OBJDIR)/shim/orbis-shims/orbis_gamedb.o: ./orbis-shims/orbis_gamedb.cpp ./incl
 # own link (it imports libSceNotification) and embedded in ProsperoNotify.o (.incbin): PS5SX2's process can't load
 # libSceNotification on 11.40/12.00, so rich toasts go through the console's ELF loader (see ProsperoNotify.cpp).
 NOTIFY_RELAY_ELF := $(OBJDIR)/notify-relay/notify_relay.elf
-$(NOTIFY_RELAY_ELF): ./notify-relay/notify_relay.c
+$(NOTIFY_RELAY_ELF): ./notify-relay/notify_relay.c $(ELF_CRT)
 	@mkdir -p $(dir $@)
-	$(CC) -Wall -Werror -O2 -o $@ $< -lSceNotification
-	$(PS5_PAYLOAD_SDK)/bin/prospero-strip $@
+	$(ELF_CC) -Wall -Werror -O2 -o $@ $< -lSceNotification
+	$(PS5_PAYLOAD_SDK_ELF)/bin/prospero-strip $@
+	bash ../payload-sdk/check-firmware.sh $(PS5_PAYLOAD_SDK_ELF) $@ || { rm -f $@; exit 1; }
 $(OBJDIR)/shim/orbis-shims/ProsperoNotify.o: ./orbis-shims/ProsperoNotify.cpp $(NOTIFY_RELAY_ELF)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -DORBIS_NOTIFY_RELAY_ELF=\"$(abspath $(NOTIFY_RELAY_ELF))\" -c $< -o $@
@@ -591,10 +602,11 @@ $(OBJDIR)/shim/orbis-shims/ProsperoNotify.o: ./orbis-shims/ProsperoNotify.cpp $(
 # process can't load on 11.40 and later, and is embedded in ProsperoImeRelay.o (see ProsperoImeRelay.cpp). Experimental, used
 # only with the flag file flags/imerelay.
 IME_RELAY_ELF := $(OBJDIR)/ime-relay/ime_relay.elf
-$(IME_RELAY_ELF): ./ime-relay/ime_relay.c
+$(IME_RELAY_ELF): ./ime-relay/ime_relay.c $(ELF_CRT)
 	@mkdir -p $(dir $@)
-	$(CC) -Wall -Werror -O2 -o $@ $< -lSceImeDialog
-	$(PS5_PAYLOAD_SDK)/bin/prospero-strip $@
+	$(ELF_CC) -Wall -Werror -O2 -o $@ $< -lSceImeDialog
+	$(PS5_PAYLOAD_SDK_ELF)/bin/prospero-strip $@
+	bash ../payload-sdk/check-firmware.sh $(PS5_PAYLOAD_SDK_ELF) $@ || { rm -f $@; exit 1; }
 $(OBJDIR)/shim/orbis-shims/ProsperoImeRelay.o: ./orbis-shims/ProsperoImeRelay.cpp $(IME_RELAY_ELF)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -DORBIS_IME_RELAY_ELF=\"$(abspath $(IME_RELAY_ELF))\" -c $< -o $@
@@ -604,10 +616,11 @@ $(OBJDIR)/shim/orbis-shims/ProsperoImeRelay.o: ./orbis-shims/ProsperoImeRelay.cp
 # (frontend/fe_texwrite.h). Plain libc (sockets, openat, pwrite): no -l flags. Check `readelf -h` for a non-zero entry point (the llvm-18 view,
 # reference-eboot-build-pipeline).
 TEX_WRITER_ELF := $(OBJDIR)/tex-writer/tex_writer.elf
-$(TEX_WRITER_ELF): ./tex-writer/tex_writer.c $(FE_DIR)/fe_texwrite_proto.h
+$(TEX_WRITER_ELF): ./tex-writer/tex_writer.c $(FE_DIR)/fe_texwrite_proto.h $(ELF_CRT)
 	@mkdir -p $(dir $@)
-	$(CC) -Wall -Werror -O2 -I$(FE_DIR) -o $@ $<
-	$(PS5_PAYLOAD_SDK)/bin/prospero-strip $@
+	$(ELF_CC) -Wall -Werror -O2 -I$(FE_DIR) -o $@ $<
+	$(PS5_PAYLOAD_SDK_ELF)/bin/prospero-strip $@
+	bash ../payload-sdk/check-firmware.sh $(PS5_PAYLOAD_SDK_ELF) $@ || { rm -f $@; exit 1; }
 $(OBJDIR)/shim/orbis-shims/ProsperoTexWriter.o: ./orbis-shims/ProsperoTexWriter.cpp $(TEX_WRITER_ELF) $(FE_DIR)/fe_texwrite.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -DORBIS_TEX_WRITER_ELF=\"$(abspath $(TEX_WRITER_ELF))\" -c $< -o $@
@@ -617,10 +630,11 @@ $(OBJDIR)/shim/orbis-shims/ProsperoTexWriter.o: ./orbis-shims/ProsperoTexWriter.
 # again afterwards (see ProsperoRelaunch.cpp, orbis-shims/OrbisLeavePlan.h). No -l flags: it looks its system calls up by name (dlsym).
 # An ELF with no entry point has no C runtime: build it with the llvm-18 view (reference-eboot-build-pipeline) and check `readelf -h`.
 RELAUNCH_ELF := $(OBJDIR)/relaunch/relaunch.elf
-$(RELAUNCH_ELF): ./relaunch/relaunch.c ./relaunch/relaunch_guard.h
+$(RELAUNCH_ELF): ./relaunch/relaunch.c ./relaunch/relaunch_guard.h $(ELF_CRT)
 	@mkdir -p $(dir $@)
-	$(CC) -Wall -Werror -O2 -o $@ $<
-	$(PS5_PAYLOAD_SDK)/bin/prospero-strip $@
+	$(ELF_CC) -Wall -Werror -O2 -o $@ $<
+	$(PS5_PAYLOAD_SDK_ELF)/bin/prospero-strip $@
+	bash ../payload-sdk/check-firmware.sh $(PS5_PAYLOAD_SDK_ELF) $@ || { rm -f $@; exit 1; }
 $(OBJDIR)/shim/orbis-shims/ProsperoRelaunch.o: ./orbis-shims/ProsperoRelaunch.cpp $(RELAUNCH_ELF)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -DORBIS_RELAUNCH_ELF=\"$(abspath $(RELAUNCH_ELF))\" -c $< -o $@

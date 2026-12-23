@@ -2,14 +2,14 @@
 # Builds PS5SX2-Disc.elf: the disc tile payload (disctile.c) AND the disc watcher (daemon/disc_launch.c, built embedded) in ONE ELF.
 # Needs: the PS5 payload SDK (prospero-clang), LLVM 22 for its lld, mbedTLS 3.6 sources (deps/mbedtls: the PS5SX2 repo's ps5/third_party/mbedtls) and a
 # PS5 build of SQLite 3.45 (deps/sqlite-ps5: libsqlite3.a and sqlite3.h). Paths can be given in the environment:
-#   PS5_PAYLOAD_SDK  (default ~/rps5/toolchain/ps5-payload-sdk)    LLVM_BIN (default ~/rps5/toolchain/LLVM-22.1.8-Linux-X64/bin)
+#   PS5_PAYLOAD_SDK_ELF  (default ~/ps5sx2-build/deps/payload-sdk)    LLVM_BIN (default ~/rps5/toolchain/LLVM-22.1.8-Linux-X64/bin)
 #   MBEDTLS_DIR      (default ../deps/mbedtls, else the PS5SX2 tree)   SQLITE_DIR (default ../deps/sqlite-ps5, else ~/sqlite-ps5)
 #   BUILD_DIR        (default ~/rps5/discbuild)
 LLVM_BIN=${LLVM_BIN:-$HOME/rps5/toolchain/LLVM-22.1.8-Linux-X64/bin}
 export PATH=$LLVM_BIN:$HOME/.local/bin:$PATH
 export LLVM_CONFIG=$LLVM_BIN/llvm-config
 export LD_LIBRARY_PATH=$HOME/rps5/shimlib:${LD_LIBRARY_PATH:-}
-SDK=${PS5_PAYLOAD_SDK:-$HOME/rps5/toolchain/ps5-payload-sdk}
+SDK=${PS5_PAYLOAD_SDK_ELF:-${PS5SX2_DEPS:-$HOME/ps5sx2-build/deps}/payload-sdk} # 2.63: ps5/payload-sdk (firmware up to 14.42)
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # In the tree (ps5/dischelper): the disc watcher's files are in ../disclaunch and stb in ../frontend/third_party; a copy laid out
 # the old way (tile6: daemon/ and the stb headers beside this script) still builds.

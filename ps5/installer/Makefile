@@ -7,11 +7,13 @@
 # it (build/ps5-nolog/PS5SX2Installer-nolog.elf, build/host-nolog/ps5sx2-installer-nolog).
 #
 # Dependencies (see fetch-deps.sh): Mbed TLS 3.6.7 and miniz 3.1.1 in $(DEPS); the PS5 payload SDK in
-# $(PS5_PAYLOAD_SDK). RELAY_URL is the log relay built into the PS5 ELF (the Cloudflare Worker in worker/,
+# $(PS5_PAYLOAD_SDK_ELF). RELAY_URL is the log relay built into the PS5 ELF (the Cloudflare Worker in worker/,
 # deployed on swordpdf's account 2026-09-28); `make ps5 RELAY_URL=` builds an ELF that only keeps reports in
 # outbox/. Host builds never have one built in: the tests pass theirs in PS5SX2_TEST_RELAY_URL.
 
-PS5_PAYLOAD_SDK ?= /home/claude/ps5deps/sdk285
+PS5SX2_DEPS ?= $(HOME)/ps5sx2-build/deps
+# 2.63: made by ../payload-sdk/build-payload-sdk.sh (its start-up code knows firmware up to 14.42)
+PS5_PAYLOAD_SDK_ELF ?= $(PS5SX2_DEPS)/payload-sdk
 DEPS ?= /home/claude/ps5deps/installer
 RELAY_URL ?= https://ps5sx2-logs.ps5sx2.workers.dev/v1/logs
 NOLOG ?=
@@ -38,8 +40,8 @@ MINIZ_DEFS := -DMINIZ_NO_STDIO -DMINIZ_NO_TIME -DMINIZ_NO_ARCHIVE_WRITING_APIS -
 WARN := -Wall -Wextra -Werror -Wno-unused-parameter
 
 # ---------------- PS5 ----------------
-PS5_CC := $(PS5_PAYLOAD_SDK)/bin/prospero-clang
-PS5_AR := $(PS5_PAYLOAD_SDK)/bin/prospero-ar
+PS5_CC := $(PS5_PAYLOAD_SDK_ELF)/bin/prospero-clang
+PS5_AR := $(PS5_PAYLOAD_SDK_ELF)/bin/prospero-ar
 PS5_OUT := build/ps5$(VARIANT)
 PS5_CFLAGS := -std=gnu11 -O2 -fPIC $(DEFS) $(INCS) -DRELAY_URL_DEFAULT='"$(RELAY_URL)"'
 
@@ -73,6 +75,7 @@ $(PS5_OUT)/libmbedtls_all.a: $(PS5_MBED_OBJ)
 
 $(PS5_OUT)/PS5SX2Installer$(VARIANT).elf: $(PS5_OBJ) $(PS5_OUT)/miniz.o $(PS5_OUT)/libmbedtls_all.a
 	$(PS5_CC) -o $@ $(PS5_OBJ) $(PS5_OUT)/miniz.o $(PS5_OUT)/libmbedtls_all.a -lSceNet
+	bash ../payload-sdk/check-firmware.sh $(PS5_PAYLOAD_SDK_ELF) $@ || { rm -f $@; exit 1; } # 2.63: the firmware gate
 
 # ---------------- host ----------------
 HOST_CC ?= cc

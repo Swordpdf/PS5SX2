@@ -3,7 +3,7 @@
 export PATH=$HOME/rps5/toolchain/LLVM-22.1.8-Linux-X64/bin:$HOME/.local/bin:$PATH
 export LLVM_CONFIG=$HOME/rps5/toolchain/LLVM-22.1.8-Linux-X64/bin/llvm-config
 export LD_LIBRARY_PATH=$HOME/rps5/shimlib:${LD_LIBRARY_PATH:-}
-SDK=$HOME/rps5/toolchain/ps5-payload-sdk
+SDK=${PS5_PAYLOAD_SDK_ELF:-${PS5SX2_DEPS:-$HOME/ps5sx2-build/deps}/payload-sdk} # 2.63: ps5/payload-sdk (firmware up to 14.42)
 MB=$HOME/ps5sx2-build/PS5SX2/ps5/third_party/mbedtls
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # In the tree (ps5/dischelper): the disc watcher's files are in ../disclaunch and stb in ../frontend/third_party; a copy laid out

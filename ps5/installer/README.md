@@ -106,7 +106,7 @@ The rate limits can't be set from the Cloudflare dashboard, so make changes with
 
 ```
 ./fetch-deps.sh          # Mbed TLS 3.6.7 and miniz 3.1.1, SHA-256 checked, into $DEPS
-make ps5                 # build/ps5/PS5SX2Installer.elf (payload SDK in $PS5_PAYLOAD_SDK)
+make ps5                 # build/ps5/PS5SX2Installer.elf (payload SDK in $PS5_PAYLOAD_SDK_ELF)
 make ps5 NOLOG=1         # build/ps5-nolog/PS5SX2Installer-nolog.elf: installs only, no logger
 make test                # Linux build with ASan/UBSan against a local HTTPS server standing in for GitHub
 ```

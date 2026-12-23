@@ -1,0 +1,87 @@
+diff --git a/crt/kernel.c b/crt/kernel.c
+index fd03aae..6877edb 100644
+--- a/crt/kernel.c
++++ b/crt/kernel.c
+@@ -224,7 +224,7 @@ kernel_find_dmap_base(void) {
+ }
+ 
+ 
+-static unsigned long
++unsigned long
+ kernel_find_iommu_softc(void) {
+   unsigned long softc;
+   unsigned long kaddr;
+@@ -589,12 +589,10 @@ __kernel_init(payload_args_t* args) {
+   KERNEL_ADDRESS_UTOKEN_FLAGS = KERNEL_ADDRESS_SECURITY_FLAGS + 0x8C;
+   KERNEL_ADDRESS_PRISON0      = kernel_get_ucred_prison(0);
+ 
+-  if(!(KERNEL_ADDRESS_DMAP_BASE=kernel_find_dmap_base())) {
+-    return -ENOSYS;
+-  }
+-  if(!(KERNEL_ADDRESS_IOMMU_SOFTC=kernel_find_iommu_softc())) {
+-    return -ENOSYS;
+-  }
++  // PS5SX2: neither stops a payload that needs neither. The IOMMU softc is
++  // looked for on first use (iommu_init), not at every start: the search reads
++  // kernel memory 8 bytes at a time, and small payloads start often.
++  KERNEL_ADDRESS_DMAP_BASE = kernel_find_dmap_base();
+ 
+   if(!KERNEL_DLSYM(0x1, __error)) {
+     if(!KERNEL_DLSYM(0x2001, __error)) {
+diff --git a/crt/kernel_iommu.c b/crt/kernel_iommu.c
+index ae9fb06..a93689d 100644
+--- a/crt/kernel_iommu.c
++++ b/crt/kernel_iommu.c
+@@ -62,7 +62,11 @@ iommu_init(void) {
+   if(iommu_mmio_kaddr) {
+     return 0;
+   }
+-  if(!KERNEL_ADDRESS_IOMMU_SOFTC) {
++  if(!KERNEL_ADDRESS_DMAP_BASE) {
++    return -1;
++  }
++  if(!KERNEL_ADDRESS_IOMMU_SOFTC &&
++     !(KERNEL_ADDRESS_IOMMU_SOFTC=kernel_find_iommu_softc())) {
+     return -1;
+   }
+ 
+diff --git a/crt/kernel_iommu.h b/crt/kernel_iommu.h
+index a066a6e..e196c92 100644
+--- a/crt/kernel_iommu.h
++++ b/crt/kernel_iommu.h
+@@ -17,6 +17,9 @@ along with this program; see the file COPYING. If not, see
+ 
+ #pragma once
+ 
++/* PS5SX2: kernel.c; looked for by iommu_init on first use. */
++unsigned long kernel_find_iommu_softc(void);
++
+ 
+ int kernel_iommu_copyin(const void *uaddr, unsigned long kaddr,
+ 			unsigned long len);
+diff --git a/crt/kernel_procio.c b/crt/kernel_procio.c
+index a8eeb03..8bf472c 100644
+--- a/crt/kernel_procio.c
++++ b/crt/kernel_procio.c
+@@ -99,6 +99,10 @@ kernel_proc_copyin(int pid, const void *buf, unsigned long addr,
+     return 0;
+   }
+ 
++  if(!KERNEL_ADDRESS_DMAP_BASE) { // PS5SX2: not found at the start
++    return -1;
++  }
++
+   for(unsigned long i=0; i<len; i+=plen) {
+     if(kernel_proc_getpaddr(pid, addr + i, &paddr, &plen)) {
+       return -1;
+@@ -129,6 +133,10 @@ kernel_proc_copyout(int pid, unsigned long addr, void *buf,
+     return 0;
+   }
+ 
++  if(!KERNEL_ADDRESS_DMAP_BASE) { // PS5SX2: not found at the start
++    return -1;
++  }
++
+   for(unsigned long i=0; i<len; i+=plen) {
+     if(kernel_proc_getpaddr(pid, addr + i, &paddr, &plen)) {
+       return -1;

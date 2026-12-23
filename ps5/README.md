@@ -25,6 +25,7 @@ PS5SX2 runs PCSX2 on a jailbroken PS5. Its renderer is PCSX2's Vulkan backend on
   - The console only takes the 120 Hz output when the title's `param.json` declares high frame rates (`attribute3` 0x80040, in `sce_sys/param.json`) and the PS5's Settings > Screen and Video > Video Output has the 120 Hz output on with a resolution of Automatic or 4K; at 1080p it refuses it. A 50 Hz or 100 Hz output cannot be selected from a title (the console's output selectors 0 to 63 were tried: only 59.94 and 119.88 Hz answer).
 - **`PS5SX2_DEPS`:** a folder holding:
   - `sdk285/`: the ps5-payload-dev SDK v0.42, with the changes to `target/lib` described below;
+  - `payload-sdk/`: the SDK the payload ELFs are built with (firmware up to 14.42), made by `ps5/payload-sdk/build-payload-sdk.sh` (see its README);
   - `ryml/`: rapidyaml at 0cd25a1, with its c4core submodule;
   - `glslang/`: glslang at 275822a. `glslang/build-ps5/` holds its static libraries, built with the SDK's CMake toolchain: Release, with `ENABLE_OPT`, `ENABLE_HLSL`, the binaries and the tests off;
   - `shaderc/`: shaderc v2026.2, used for its headers only.
@@ -33,7 +34,7 @@ PS5SX2 runs PCSX2 on a jailbroken PS5. Its renderer is PCSX2's Vulkan backend on
 Each path can also be set on its own: `RYML`, `PS5_PAYLOAD_SDK`, `GLSLANG`, `GLSLANG_BUILD` and `SHADERC_INCLUDE`.
 
 **Not written down yet:** the SDK's `target/lib` differs from the stock v0.42 release.
-- `crt1.o`, `libc++abi.a` and `libunwind.a` are the port's rebuilt copies.
+- `crt1.o`, `libc++abi.a` and `libunwind.a` are the port's rebuilt copies (`crt1.o`: v0.42's source as it is, compiled with clang 18).
 - It adds the AGC import stubs `libSceAgc` and `libSceAgcDriver`, as `.so` and `.prx`.
 
 The steps to recreate that folder from the stock SDK are still to be written down.

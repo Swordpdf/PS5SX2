@@ -1083,13 +1083,13 @@ inline std::string HelpText(const View& v, const std::string& title, bool own_ti
 		case Phase::Removing:
 			return "The tile is hidden now and is taken away about 30 seconds after you close PS5SX2.";
 		case Phase::NoAnswer:
-			return "The helper did not take the request within 15 seconds. Restart the console once so the app loads the helper that comes with it (171r), then press Cross to try again.";
+			return "The helper did not take the request within 15 seconds. Restart the console once so the app loads the helper that comes with it (171s), then press Cross to try again.";
 		case Phase::Stuck:
 			if (v.ask_remove)
 				return "The tile is still on the home screen. If the game runs from it, close it first, then try again.";
 			return "The helper took the request but the tile did not show up in time. Press Cross to try again; disctile.log (flag kp_log) says why.";
 		case Phase::NoHelper:
-			return "The helper that makes game tiles is not running yet. The app loads it at start; if it did not, or an older helper you loaded yourself is still running, restart the console once (the app then loads the helper that comes with it, 171r).";
+			return "The helper that makes game tiles is not running yet. The app loads it at start; if it did not, or an older helper you loaded yourself is still running, restart the console once (the app then loads the helper that comes with it, 171s).";
 	}
 	return {};
 }

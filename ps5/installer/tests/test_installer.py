@@ -1397,13 +1397,13 @@ def t_nolog(files112, z112):
         check(bad not in p.stderr, 'sanitizer: ' + bad)
     work = data(root, 'PS5SX2-Installer')
     log = open(os.path.join(work, 'installer.log')).read()
-    check('1.4 (no log upload) started' in log and 'the no-log build: no logs are kept or sent' in log, 'its log says so')
+    check('1.6 (no log upload) started' in log and 'the no-log build: no logs are kept or sent' in log, 'its log says so')
     check('PS5SX2 vk-285-112 installed' in open(os.path.join(root, 'notifications.txt')).read(), 'it installed')
     for name in ('outbox', 'console-id.txt', 'logger-state.txt', 'logger.lock'):
         check(not os.path.exists(os.path.join(work, name)), 'no-log build: no %s' % name)
     check(relay_count() == 0, 'no-log build: nothing reached the relay')
     notes = open(os.path.join(root, 'notifications.txt')).read()
-    check('PS5SX2 Installer 1.4 (no log upload): checking' in notes and 'log upload is on' not in notes,
+    check('PS5SX2 Installer 1.6 (no log upload): checking' in notes and 'log upload is on' not in notes,
           'no-log build: its notifications')
     drop('nolog')
 

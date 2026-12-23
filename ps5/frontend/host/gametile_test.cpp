@@ -853,7 +853,7 @@ void TestTracker()
 		View v = s.Look();
 		Check(v.phase == Phase::NoHelper && v.can == Can::None && !v.busy, "no helper: phase 9, nothing to do");
 		Eq(ValueText(v), "No helper", "no helper: the value");
-		Check(HelpText(v, "x").find("171r") != std::string::npos && HelpText(v, "x").find("restart the console") != std::string::npos, "no helper: the help names the shipped helper and the restart that loads it (2.62)");
+		Check(HelpText(v, "x").find("171s") != std::string::npos && HelpText(v, "x").find("restart the console") != std::string::npos, "no helper: the help names the shipped helper and the restart that loads it (2.62)");
 		s.State(s.Ok());
 		v = s.Look();
 		Check(v.phase == Phase::NoHelper, "no helper: state.txt is not believed");
@@ -950,9 +950,9 @@ void TestTracker()
 		Eq(text(Phase::Installing), "The tile is built. It appears on the home screen about 30 seconds after you close PS5SX2: the console adds it only when no game is running, and PS5SX2 counts as one, also in the background.", "help: Installing");
 		Eq(text(Phase::On), "On the home screen. Cross takes it off again (it goes away about 30 seconds after you close PS5SX2). If the game runs from the tile, close it first.", "help: On");
 		Eq(text(Phase::Removing), "The tile is hidden now and is taken away about 30 seconds after you close PS5SX2.", "help: Removing");
-		Eq(text(Phase::NoAnswer), "The helper did not take the request within 15 seconds. Restart the console once so the app loads the helper that comes with it (171r), then press Cross to try again.", "help: No answer");
+		Eq(text(Phase::NoAnswer), "The helper did not take the request within 15 seconds. Restart the console once so the app loads the helper that comes with it (171s), then press Cross to try again.", "help: No answer");
 		Eq(text(Phase::Stuck), "The helper took the request but the tile did not show up in time. Press Cross to try again; disctile.log (flag kp_log) says why.", "help: Stuck (add)");
-		Eq(text(Phase::NoHelper), "The helper that makes game tiles is not running yet. The app loads it at start; if it did not, or an older helper you loaded yourself is still running, restart the console once (the app then loads the helper that comes with it, 171r).", "help: No helper");
+		Eq(text(Phase::NoHelper), "The helper that makes game tiles is not running yet. The app loads it at start; if it did not, or an older helper you loaded yourself is still running, restart the console once (the app then loads the helper that comes with it, 171s).", "help: No helper");
 		Eq(text(Phase::Failed, false, false, "nogame"), "Failed: The helper cannot find the game file (is its drive connected?).", "help: Failed nogame");
 		Eq(text(Phase::Failed, false, false, "badpath"), "Failed: The helper cannot use this path (only files under /data, on a drive under /mnt, or on an NFS share with Helper 171q or newer: restart the console once so the new helper runs).", "help: Failed badpath");
 		Eq(text(Phase::Failed, false, false, "limit"), "Failed: All 86 game tiles are in use (10 with a helper older than 171r): take one off first.", "help: Failed limit");

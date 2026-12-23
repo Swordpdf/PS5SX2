@@ -15,7 +15,7 @@
 #                    then lies on top of it as a second layer and is never taken off: the stale sandboxes).
 # Needs the same things as build_disc.sh (PS5 payload SDK with prospero-clang, LLVM for its lld, mbedTLS sources in ../deps/mbedtls, SQLite for PS5 in
 # ../deps/sqlite-ps5). Paths can be given in the environment:
-#   PS5_PAYLOAD_SDK  (default ~/rps5/toolchain/ps5-payload-sdk)    LLVM_BIN (default ~/rps5/toolchain/LLVM-22.1.8-Linux-X64/bin)
+#   PS5_PAYLOAD_SDK_ELF  (default ~/ps5sx2-build/deps/payload-sdk, made by ../payload-sdk/build-payload-sdk.sh)    LLVM_BIN (default ~/rps5/toolchain/LLVM-22.1.8-Linux-X64/bin)
 #   MBEDTLS_DIR      (default ../deps/mbedtls, else the PS5SX2 tree)   SQLITE_DIR (default ../deps/sqlite-ps5, else ~/sqlite-ps5)
 #   HOST_DIR         (default ./helper-host)    BUILD_DIR (default ~/rps5/helperbuild-merged, or ~/rps5/helperbuild-nomount; a copy of this folder that is not named tile6 uses
 #                    ~/rps5/helperbuild-<copy's name without "tile6-">-merged / -nomount, e.g. tile6-tiles -> helperbuild-tiles-merged)
@@ -24,7 +24,8 @@ LLVM_BIN=${LLVM_BIN:-$HOME/rps5/toolchain/LLVM-22.1.8-Linux-X64/bin}
 export PATH=$LLVM_BIN:$HOME/.local/bin:$PATH
 export LLVM_CONFIG=$LLVM_BIN/llvm-config
 export LD_LIBRARY_PATH=$HOME/rps5/shimlib:${LD_LIBRARY_PATH:-}
-SDK=${PS5_PAYLOAD_SDK:-$HOME/rps5/toolchain/ps5-payload-sdk}
+SDK=${PS5_PAYLOAD_SDK_ELF:-${PS5SX2_DEPS:-$HOME/ps5sx2-build/deps}/payload-sdk} # 2.63: ps5/payload-sdk (firmware up to 14.42)
+export PS5_PAYLOAD_SDK=$SDK
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # In the tree (ps5/dischelper): the disc watcher's files are in ../disclaunch and stb in ../frontend/third_party; a copy laid out
 # the old way (tile6: daemon/ and the stb headers beside this script) still builds.
@@ -168,4 +169,5 @@ while IFS= read -r id; do # 171r: every one of gametile.c's 86 ids (gametile-ids
 done < gametile-ids.txt
 echo "gate: the $(wc -l < gametile-ids.txt) game-tile IDs are in jb.o's built-in list and in the ELF"
 ls -la PS5SXHelper.elf && sha256sum PS5SXHelper.elf && cp PS5SXHelper.elf "$HERE/$OUT"
-echo "built $OUT: helper 171r (86 game tiles; 171q: game tiles for NFS shares), on top of 171p (stale-sandbox clean-up: no mount taken off by the no-mount helper and never PS5SX2's own; the other helper only after 60 s busy; DiscSpeed8 pin quiet at shutdown and rest), on top of 171m (the Reload tile switched from PS5SX2's settings, its flag looked at while running; DiscSpeed8 shell patch fw 11.40 only unless flag disc_speed8_anyfw, detach checked; a Reload tile removed by the person stays removed; next to the PS5SX3 helper: non-PS2 discs yielded, flag disc_noyield; DiscSpeed8 8x shell patch + 60 s drive pin for PS2 discs, flag disc_nospeed8), game tiles ON by default (flag gametile_off switches off), log files $([ "$HELPER_LOGS" = 1 ] && echo ON || echo "off (flag kp_log)"), jb/mount patches $([ "$KP" = 1 ] && echo ON || echo off), symbols $([ "$STRIP" = 1 ] && echo stripped || echo kept)"
+bash "$HERE/../payload-sdk/check-firmware.sh" "$SDK" PS5SXHelper.elf || { echo "BUILD FAILED: the firmware gate"; rm -f PS5SXHelper.elf "$HERE/$OUT"; exit 1; }
+echo "built $OUT: helper 171s (firmware up to 14.42), on top of 171r (86 game tiles; 171q: game tiles for NFS shares), on top of 171p (stale-sandbox clean-up: no mount taken off by the no-mount helper and never PS5SX2's own; the other helper only after 60 s busy; DiscSpeed8 pin quiet at shutdown and rest), on top of 171m (the Reload tile switched from PS5SX2's settings, its flag looked at while running; DiscSpeed8 shell patch fw 11.40 only unless flag disc_speed8_anyfw, detach checked; a Reload tile removed by the person stays removed; next to the PS5SX3 helper: non-PS2 discs yielded, flag disc_noyield; DiscSpeed8 8x shell patch + 60 s drive pin for PS2 discs, flag disc_nospeed8), game tiles ON by default (flag gametile_off switches off), log files $([ "$HELPER_LOGS" = 1 ] && echo ON || echo "off (flag kp_log)"), jb/mount patches $([ "$KP" = 1 ] && echo ON || echo off), symbols $([ "$STRIP" = 1 ] && echo stripped || echo kept)"
