@@ -17,6 +17,12 @@
 #include <utime.h>
 #include <vector>
 
+// ProsperoRelaunch.cpp asks the app's flag files (pcsx2-ps5/PS5AppHost.cpp): none is set here.
+bool OrbisFlag(const char*)
+{
+	return false;
+}
+
 std::string g_dir;
 
 std::string OrbisLogPath(const char* name)
@@ -259,6 +265,14 @@ void Begin(const char* name, const char* closing = "PPSA99230")
 	unsetenv("RELAUNCH_STUB_UPAFTER");
 	unsetenv("RELAUNCH_STUB_QUIET");
 	unsetenv("RELAUNCH_STUB_NULL");
+}
+
+// The shell knows the closing title and goes on listing it (its app id stays), as while an exec's new process is coming.
+void ShellListsApp()
+{
+	const std::string file = g_dir + "/app-listed";
+	std::ofstream(file) << "1";
+	setenv("RELAUNCH_STUB_APPFILE", file.c_str(), 1);
 }
 
 void RunPayloadAndWait(const std::string& path)
@@ -577,6 +591,7 @@ int main()
 	// nothing (the 180 case): PPSA99203 is launched after the guard. (c) a start with no guard note: nothing to say. Shortened guard (2 s) for the test.
 	{
 		Begin("guard_back", "PPSA99203");
+		ShellListsApp(); // 186: an app the shell has dropped is launched at once (relaunch_guard.h); here it goes on listing it
 		loader.Start({});
 		OrbisRelaunchTiming g;
 		g.settle_ms = 100;
@@ -585,6 +600,11 @@ int main()
 		g.hard_ms = 4000;
 		const pid_t app = SpawnApp(0.4);
 		CHECK(OrbisRelaunchStart("PPSA99203", "PPSA99203", app, why, g), "guard start: %s", why.c_str());
+		// since 2.41 the start of a guard isn't waited for: the test waits for it (its state is the note's first line)
+		{
+			const std::string note = ReadFile(g_dir + "/menu-guard.txt");
+			CHECK(WaitFile(note.substr(0, note.find('\n')) + ".started", 5.0), "the guard starts: '%s'", note.c_str());
+		}
 		const std::string req = loader.payloads.empty() ? std::string() : RequestIn(loader.payloads[0]);
 		const std::string state = Field(req, "state");
 		CHECK(Field(req, "guard_ms") == "2000" && Field(req, "hard_ms") == "4000", "guard fields in the request: '%s'", req.c_str());
@@ -603,6 +623,7 @@ int main()
 	}
 	{
 		Begin("guard_not_back", "PPSA99203");
+		ShellListsApp(); // 186: an app the shell has dropped is launched at once (relaunch_guard.h); here it goes on listing it
 		loader.Start({});
 		OrbisRelaunchTiming g;
 		g.settle_ms = 100;
@@ -612,7 +633,16 @@ int main()
 		const pid_t app = SpawnApp(0.4);
 		const double t_app = Now();
 		CHECK(OrbisRelaunchStart("PPSA99203", "PPSA99203", app, why, g), "guard start: %s", why.c_str());
+		// since 2.41 the start of a guard isn't waited for: the test waits for it (its state is the note's first line)
+		{
+			const std::string note = ReadFile(g_dir + "/menu-guard.txt");
+			CHECK(WaitFile(note.substr(0, note.find('\n')) + ".started", 5.0), "the guard starts: '%s'", note.c_str());
+		}
 		const std::string state = Field(loader.payloads.empty() ? std::string() : RequestIn(loader.payloads[0]), "state");
+		std::thread([file = g_dir + "/app-listed"] {
+			usleep(3000000); // past the guard (0.4 + 2 s): then the shell drops the title, and the launch goes through
+			unlink(file.c_str());
+		}).detach();
 		CHECK(WaitFile(state + ".done", 8.0) && Status(state) == "launched", "nothing came back: the guard launched: '%s'", Status(state).c_str());
 		const auto ls = Launches(g_dir);
 		CHECK(ls.size() == 1 && ls[0].title == "PPSA99203", "PPSA99203 launched once (%zu)", ls.size());
