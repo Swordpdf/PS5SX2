@@ -76,6 +76,7 @@ namespace
 	bool s_first_scan_done = false; // under s_scan_lock
 	bool s_first_scan_guitar = false;
 	std::vector<std::string> s_usb_nodes; // /dev/usb's names ("1.3.2"), from the last scan; the thread's
+	std::atomic<bool> s_buzz_hint{false};   // the Buzz! buzzers are on: probe a device that the kernel says is a Buzz! set
 	std::atomic<bool> s_guitar_hint{false}; // vk-285-142: the game is a Guitar Hero / Rock Band one (main-boot)
 
 	// vk-285-155 (AI-assisted): the "blind" probes -- opening the raw endpoint nodes of a device the kernel wouldn't
@@ -223,6 +224,8 @@ namespace
 			d.format = Format::XInput;
 		else if (d.vid == 0x054C && d.pid == 0x0268)
 			d.format = Format::Ds3;
+		else if (BuzzFormat(d.vid, d.pid) != Format::None)
+			d.format = Format::Buzz; // Buzz! buzzers, known by their USB IDs (never a guitar)
 		else if (Rb4Format(d.vid, d.pid) != Format::None)
 			d.format = Rb4Format(d.vid, d.pid); // 323: its descriptor is a DualSense's / DualShock 4's: read by the guitar's layout
 		else
@@ -245,7 +248,7 @@ namespace
 				return false;
 			}
 		}
-		d.guitar = OrbisFlag("usbguitar") ? true : OrbisFlag("usbpad") ? false : LooksLikeGuitar(d.vid, d.pid, d.product);
+		d.guitar = d.format == Format::Buzz ? false : OrbisFlag("usbguitar") ? true : OrbisFlag("usbpad") ? false : LooksLikeGuitar(d.vid, d.pid, d.product);
 		return true;
 	}
 
@@ -398,7 +401,14 @@ namespace
 		// /dev/usb/B.A.0. On the 2.01 log of "every game black-screens, closing crashes the PS5", the device probed this
 		// way at each start (ugen1.2, 14cd:1661) was the USB drive the games load from, and its next read never returned.
 		// The same scan was 155's black screen. Every ~30 s the scan looks again, so this ran during play as well.
-		if (!DeepScanAllowed())
+		// Buzz! buzzers on: a device whose descriptor says Buzz! (054c:0002 / 054c:1000) is read like a guitar game's would be.
+		bool buzz_dev = false;
+		if (r_dd == 0 && s_buzz_hint.load())
+		{
+			const uint8_t* b = reinterpret_cast<const uint8_t*>(&dd);
+			buzz_dev = BuzzFormat(static_cast<uint16_t>(b[8] | (b[9] << 8)), static_cast<uint16_t>(b[10] | (b[11] << 8))) != Format::None;
+		}
+		if (!DeepScanAllowed() && !buzz_dev)
 		{
 			Log("/dev/%s: USB_GET_DEVICE_DESC %s%s, USB_GET_CONFIG %s (%d); not a guitar game: left alone (flag usbpadscan probes it)",
 				node.c_str(), s_dd, r_dd == 0 ? (" " + Hex(reinterpret_cast<const uint8_t*>(&dd), sizeof(dd))).c_str() : "",
@@ -505,7 +515,7 @@ namespace
 		}
 		// vk-285-155: don't open a device we can't identify unless the user is after a guitar or pad (see DeepScanAllowed):
 		// its endpoint might be a wired DualSense's or the USB drive the game loads from.
-		if (!DeepScanAllowed())
+		if (!DeepScanAllowed() && !buzz_dev)
 		{
 			Log("/dev/%s: %zu endpoint node(s), not a guitar game: left alone (flag usbpadscan reads them)", node.c_str(), eps.size());
 			return;
@@ -585,7 +595,8 @@ namespace
 				// 323: a Rock Band 4 guitar is known by its USB IDs; its DualSense-shaped report looks like the PS3 layout to
 				// GuessFormat (GitHub #103: yellow and strum up held). Only its report 1 is taken.
 				const Format known = Rb4Format(c.vid, c.pid);
-				const Format f = known != Format::None ? (n > static_cast<ssize_t>(Rb4At(known).lower) && buf[0] == 0x01 ? known : Format::None)
+				const Format buzz = BuzzFormat(c.vid, c.pid);
+				const Format f = buzz != Format::None ? (n >= 5 ? buzz : Format::None) : known != Format::None ? (n > static_cast<ssize_t>(Rb4At(known).lower) && buf[0] == 0x01 ? known : Format::None)
 				                                       : GuessFormat(buf, static_cast<int>(n));
 				if (c.logged < 12)
 				{
@@ -603,7 +614,7 @@ namespace
 				d.target.max_packet = 64;
 				d.vid = c.vid;
 				d.pid = c.pid;
-				d.guitar = OrbisFlag("usbguitar") ? true : OrbisFlag("usbpad") ? false : (known != Format::None || s_guitar_hint.load());
+				d.guitar = buzz != Format::None ? false : OrbisFlag("usbguitar") ? true : OrbisFlag("usbpad") ? false : (known != Format::None || s_guitar_hint.load());
 				s_cands.erase(s_cands.begin() + static_cast<long>(i));
 				for (Candidate& o : s_cands)
 					close(o.fd);
@@ -973,7 +984,7 @@ namespace
 		// 193 (AI-assisted): only for a game after a USB guitar or pad. Otherwise the probe ended in "left alone" all the same, after opening
 		// every USB device's control node read-write each scan, the USB drive the game is read from included (an 8.60 console whose app
 		// never ended after a back to the menu plays from such a drive; 2.01's "closing crashes the PS5" came from a probe of the game drive).
-		if (!OrbisFlag("nougen") && DeepScanAllowed())
+		if (!OrbisFlag("nougen") && (DeepScanAllowed() || s_buzz_hint.load()))
 		{
 			for (const std::string& n : ugen)
 			{
@@ -1071,6 +1082,7 @@ namespace
 			case Format::Hid: return DecodeHid(d.layout, r, n, c);
 			case Format::Ps3Fixed: return DecodePs3Fixed(r, n, c);
 			case Format::Ds3: return DecodeDs3(r, n, c);
+			case Format::Buzz: return DecodeBuzz(r, n, c);
 			case Format::XInput: return DecodeXInput(r, n, c);
 			case Format::Rb4Ps5:
 			case Format::Rb4Ps4: return DecodeRb4(d.format, r, n, c); // 323
@@ -1162,6 +1174,7 @@ namespace
 				continue;
 			OrbisUsbPadOut o;
 			o.guitar = d.guitar;
+			o.buzz = d.format == Format::Buzz;
 			if (d.guitar)
 			{
 				o.strings = ToGuitar(c, d.format, cal);
@@ -1208,6 +1221,11 @@ void OrbisUsbPadStart()
 void OrbisUsbPadSetGuitarHint(bool on)
 {
 	s_guitar_hint.store(on);
+}
+
+void OrbisUsbPadSetBuzzHint(bool on)
+{
+	s_buzz_hint.store(on);
 }
 
 bool OrbisUsbPadWaitGuitar(int ms)

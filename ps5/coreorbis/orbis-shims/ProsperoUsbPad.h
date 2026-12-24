@@ -13,6 +13,10 @@ void OrbisUsbPadStart();
 // before OrbisUsbPadStart.
 void OrbisUsbPadSetGuitarHint(bool on);
 
+// The Buzz! buzzers are on for this game (main-boot, before OrbisUsbPadStart): a device whose USB IDs say it is a Buzz! set
+// is probed even though the game is not a guitar game (the blind probes of unknown devices stay off).
+void OrbisUsbPadSetBuzzHint(bool on);
+
 // Waits up to `ms` for the thread's first look at the USB devices. True when a guitar was found then (main-boot puts
 // PCSX2's Guitar controller on PS2 port 1 for it).
 bool OrbisUsbPadWaitGuitar(int ms);
@@ -21,6 +25,7 @@ bool OrbisUsbPadWaitGuitar(int ms);
 struct OrbisUsbPadOut
 {
 	bool guitar = false;
+	bool buzz = false;               // Buzz! buzzers: pad.buzz holds them (4 players x 5 buttons); not merged into a controller
 	orbis_usbpad::PadOut pad;       // as a controller (a pad, or a guitar shown as a DualShock 2)
 	orbis_usbpad::GuitarOut strings; // as a guitar (guitar == true)
 };

@@ -633,6 +633,7 @@ static std::mutex g_orbis_buzzmap_mutex;
 static orbis_buzzmap::Config g_orbis_buzzmap;
 static std::atomic<unsigned> g_orbis_buzzmap_version{0};
 static std::atomic<uint32_t> g_orbis_buzz_held{0};
+static std::atomic<uint32_t> g_orbis_buzz_usb_held{0}; // real USB Buzz! buzzers (ProsperoUsbPad.cpp, Format::Buzz), same bit layout
 extern "C" void orbis_pad_vibration(unsigned pad_index, float large, float small)
 {
   if (pad_index > 7)
@@ -1250,7 +1251,9 @@ static void *orbis_pad_thread(void *)
       {
         const bool usb = OrbisUsbPadState(usb_now);
         have_usb = usb;
-        if (usb && !(usb_now.guitar && g_orbis_port1_guitar.load(std::memory_order_relaxed)))
+        // Real Buzz! buzzers are never merged into the DualSense: they go to the Buzz device through OrbisBuzzPump.
+        g_orbis_buzz_usb_held.store(usb && usb_now.buzz ? usb_now.pad.buzz : 0u, std::memory_order_relaxed);
+        if (usb && !usb_now.buzz && !(usb_now.guitar && g_orbis_port1_guitar.load(std::memory_order_relaxed)))
         {
           const orbis_usbpad::PadOut &up = usb_now.pad;
           if (rc != 0)
@@ -1522,7 +1525,7 @@ void OrbisBuzzPump()
     return;
   static const s32 buzz_type = USB::DeviceTypeNameToIndex("BuzzDevice");
   static uint32_t s_sent = 0;
-  const uint32_t held = g_orbis_buzz_held.load(std::memory_order_relaxed);
+  const uint32_t held = g_orbis_buzz_held.load(std::memory_order_relaxed) | g_orbis_buzz_usb_held.load(std::memory_order_relaxed);
   const uint32_t changed = held ^ s_sent;
   if (changed == 0)
     return;
@@ -5846,6 +5849,7 @@ int main()
     orbis_apply_gs_ini(after, true);
     const bool on = after.GetStringValue("USB1", "Type", "") == "BuzzDevice" || after.GetStringValue("USB2", "Type", "") == "BuzzDevice";
     g_orbis_buzz.store(on, std::memory_order_relaxed);
+    OrbisUsbPadSetBuzzHint(on);
     printf("[boot] Buzz! buzzers: %s (PS5SX2/Buzz %s%s)\n",
       on ? (want ? "on USB port 1, in place of the USB keyboard" : "on, from the game's own USB1/USB2 Type") :
            (want ? "off: the game's own file sets USB1/Type" : "off"),
