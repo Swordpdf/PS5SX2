@@ -18,6 +18,7 @@ coreorbis=$(cd -- "$here/../.." && pwd)
 pcsx2=$(cd -- "$coreorbis/../.." && pwd)
 fe="$pcsx2/ps5/frontend"
 nfs="$pcsx2/ps5/third_party/libnfs"
+smb="$pcsx2/ps5/third_party/libsmb2"
 work=${NFS_TEST_DIR:-$here/obj}
 CXX=${CXX:-clang++-18}
 CC=${CC:-clang-18}
@@ -42,6 +43,15 @@ for c in "$nfs"/lib/*.c "$nfs"/mount/*.c "$nfs"/nfs/*.c "$nfs"/nfs4/*.c "$nfs"/p
   objs+=("$o")
   while (( $(jobs -r | wc -l) >= ${NFS_JOBS:-2} )); do wait -n; done
 done
+# libsmb2 and OrbisSmb.cpp: OrbisNfs.cpp's wrappers also serve /smb/.
+mkdir -p "$work/smb"
+for c in "$smb"/lib/*.c; do
+  o="$work/smb/$(basename "$c" .c).o"
+  "$CC" -O1 -g -w -DHAVE_CONFIG_H -D_FILE_OFFSET_BITS=64 "-D_U_=__attribute__((unused))" -I"$smb" -I"$smb/include" \
+    -I"$smb/include/smb2" "${san[@]}" -c "$c" -o "$o" &
+  objs+=("$o")
+  while (( $(jobs -r | wc -l) >= ${NFS_JOBS:-2} )); do wait -n; done
+done
 wait
 
 # The frontend's game scan (fe_games.cpp and what it needs), as the frontend's raw .bin test builds it.
@@ -53,6 +63,7 @@ cxx_flags=(-std=c++20 -O1 -g -Wall -Wextra -Wno-unused-function -Wno-unused-para
 "$CXX" "${cxx_flags[@]}" -c "$coreorbis/orbis-shims/OrbisNfs.cpp" -o "$work/OrbisNfs.o"
 # 2.62: the directory family as the RADV eboot has it (orbis-shims/OrbisNfsDir.cpp), in front of the PC's.
 "$CXX" "${cxx_flags[@]}" -DORBIS_NFS_DIR_PC_TEST -c "$coreorbis/orbis-shims/OrbisNfsDir.cpp" -o "$work/OrbisNfsDir.o"
+"$CXX" "${cxx_flags[@]}" -I"$smb/include" -c "$coreorbis/orbis-shims/OrbisSmb.cpp" -o "$work/OrbisSmb.o"
 
 # The console's --wrap list, and the PC's directory family (the console's: OrbisNfsDir.cpp's in the RADV build, dirshim.cpp's
 # in ps5vk).
@@ -62,7 +73,7 @@ while IFS= read -r name; do
   wraps+=("-Wl,--wrap=$name")
 done < "$coreorbis/orbis-shims/OrbisNfs.wrap"
 wraps+=(-Wl,--wrap=opendir -Wl,--wrap=readdir -Wl,--wrap=closedir -Wl,--wrap=rewinddir -Wl,--wrap=dirfd)
-"$CXX" "${cxx_flags[@]}" "$here/test_nfs.cpp" "$work/OrbisNfs.o" "$work/OrbisNfsDir.o" "$fe/fe_games.cpp" "$fe/fe_covers.cpp" "$fe/fe_text.cpp" \
+"$CXX" "${cxx_flags[@]}" "$here/test_nfs.cpp" "$work/OrbisNfs.o" "$work/OrbisNfsDir.o" "$work/OrbisSmb.o" "$fe/fe_games.cpp" "$fe/fe_covers.cpp" "$fe/fe_text.cpp" \
   "$fe/fe_i18n.cpp" "$fe/fe_settings.cpp" "$work/lz4.o" "$work/chd_stub.o" "${objs[@]}" "${wraps[@]}" \
   -o "$work/test_nfs" -lz -lpthread
 
