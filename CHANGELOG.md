@@ -17,6 +17,9 @@
 
 ### Build fixes
 - Fix the no-data-mount helper build with newer Clang and `-Werror`.
+- Use baseline x86-64 compiler-rt builtins for the RADV link. Host Clang
+  builtins compiled with `-march=native` used AVX-512 in
+  `__cpu_indicator_init`; the PS5 CPU raised `SIGILL` at startup.
 - The relaunch test follows the 2.41 guard again. The app itself is unchanged.
 
 ### Validation
@@ -24,5 +27,5 @@
   RADV app.
 - Link checks passed, and the signed eboot passed its integrity check.
 - The release files were copied to a PS5 with firmware 14.00.
-- The new app was not launched on the console yet. Runtime and game behavior
-  on firmware 14.00 are still untested.
+- The fixed build was launched on the PS5 with firmware 14.00. Startup and the
+  game shelf worked and held about 60 fps. Games were not tested yet.
