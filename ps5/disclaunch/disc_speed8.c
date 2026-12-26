@@ -405,7 +405,7 @@ static void log_firmware(void) {
 /* ------------------------------------------------------------------ */
 static pid_t g_shell_pid;
 static uintptr_t g_shell_base;
-static int g_patched;
+static int g_patched __attribute__((unused));
 static int g_fail_tries;
 
 static const uint8_t kSpeedTable[64] = {
