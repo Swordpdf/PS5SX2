@@ -2612,6 +2612,18 @@ static void recRecompile(const u32 startpc)
 
 	pxAssert(startpc);
 
+// 264-NOMEM-BEGIN (taken from here by ps5/coreorbis/tests/eerec)
+	// PS5SX2 2.64 (AI-assisted): a jump to an address with no memory behind it. A jump through a register looks the address up in recLUT
+	// and ends in recError (UnmappedRecLUTPage). A J, JAL or branch, and a block that runs on into such a page, is linked straight to
+	// JITCompile (BaseBlocks::Link) and comes here, where PSM is null and reading the first opcode closed the app. It now ends like the
+	// register jump: the game pauses with a message. recError leaves the recompiler and does not return.
+	if (!PSM(startpc)) [[unlikely]]
+	{
+		recError(0);
+		return;
+	}
+// 264-NOMEM-END
+
 	// if recPtr reached the mem limit reset whole mem
 	if (recPtr >= recPtrEnd)
 		eeRecNeedsReset = true;
