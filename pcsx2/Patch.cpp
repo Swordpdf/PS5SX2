@@ -341,6 +341,14 @@ std::vector<std::string> Patch::FindPatchFilesOnDisk(const std::string_view seri
 	// (the serial or the CRC anywhere in the name, the game's file name, a folder named after either, a gametitle line; a file that
 	// names only other versions' CRCs is left out), the same rule the shelf and the settings page list them by. Letter case never
 	// matters. all_crcs (PCSX2's own patch list UI): other versions' files too.
+	//
+	// 2.64 (AI-assisted): CRC 0 means that no ELF of the game runs yet: the BIOS is starting, or an ELF is still being loaded (VMManager:
+	// UpdateDiscDetails, ELFLoadingOnCPUThread). No patch may be active then, and PCSX2's own file names gave none (nor does the GameDB:
+	// findPatch). The serial rule did, so ApplyVsyncPatches wrote the game's patches over the BIOS's own code on every frame of a full
+	// boot, and another version's patch over an ELF as it was loaded: the EE ran into garbage and the app closed (signal 11, fault
+	// address 0, the most common crash of 2.62). HandleELFChange reads the files again with the CRC once the ELF runs.
+	if (crc == 0 && !all_crcs)
+		return {};
 	{
 		const std::string disc = VMManager::GetDiscPath();
 		std::string stem(Path::GetFileTitle(disc));
